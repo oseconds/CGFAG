@@ -1,0 +1,30 @@
+{
+  "f": "cgfag/1",
+  "e": "00/m.json",
+  "map": {
+    "10": {
+      "0": "image",
+      "1": "icon",
+      "2": "relay",
+      "t": "objects"
+    },
+    "20": {
+      "t": "refs",
+      "g": "20/g.md",
+      "l": "20/l.json"
+    },
+    "00": {
+      "t": "meta",
+      "m": "00/m.json",
+      "s": "00/s.json"
+    },
+    "ff": {
+      "t": "archive"
+    }
+  },
+  "rules": {
+    "original": true,
+    "inlineMax": 4194304,
+    "objectName": "sha256.ext"
+  }
+}
