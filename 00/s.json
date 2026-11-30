@@ -1,0 +1,25 @@
+{
+  "f": "cgfag/1",
+  "object": {
+    "name": "<sha256>.<ext>",
+    "ref": [
+      "kind",
+      "target",
+      "sha256?",
+      "mediaType?",
+      "bytes?",
+      "createdAt?",
+      "actor?",
+      "source?"
+    ]
+  },
+  "kind": {
+    "10/0": "image",
+    "10/1": "icon",
+    "10/2": "relay"
+  },
+  "guide": {
+    "current": "20/g.md",
+    "pointer": "20/l.json"
+  }
+}
