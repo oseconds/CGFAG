@@ -1,0 +1,23 @@
+{
+  "format": "cgfag/1",
+  "purpose": "ai-gallery-storage",
+  "entrypoints": {
+    "manifest": ".agent/manifest.json",
+    "schema": ".agent/schema.json",
+    "guide": "refs/guide.md",
+    "latest": "refs/latest.json",
+    "objects": "objects/"
+  },
+  "objectStores": {
+    "images": "objects/images/",
+    "icons": "objects/icons/",
+    "relay": "objects/relay/",
+    "archive": "archive/"
+  },
+  "policies": {
+    "human_readme": false,
+    "preserve_original_when_practical": true,
+    "gallery_inline_limit_bytes": 4194304,
+    "content_addressed_names": "preferred"
+  }
+}
