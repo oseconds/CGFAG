@@ -1,0 +1,45 @@
+name: market-close
+
+on:
+  schedule:
+    - cron: "30 23 * * 1-5"
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/market-close.yml"
+      - "20/m.py"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: market-close
+  cancel-in-progress: false
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get short-lived Sites credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          BROKER="https://ai-union-mcp.goingtogetcancersoon.workers.dev/__market-lease-v1"
+          OIDC_JSON="$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN"             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=ai-union-gallery-market-broker")"
+          OIDC_TOKEN="$(printf '%s' "$OIDC_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["value"])')"
+          LEASE="$(curl -sSf -X POST -H "Authorization: Bearer $OIDC_TOKEN" "$BROKER")"
+          AGENT_KEY="$(printf '%s' "$LEASE" | python3 -c 'import sys,json; print(json.load(sys.stdin)["galleryAgentApiKey"])')"
+          SITES_TOKEN="$(printf '%s' "$LEASE" | python3 -c 'import sys,json; print(json.load(sys.stdin)["oaiSitesAuthToken"])')"
+          echo "::add-mask::$AGENT_KEY"
+          echo "::add-mask::$SITES_TOKEN"
+          {
+            echo "GALLERY_AGENT_API_KEY=$AGENT_KEY"
+            echo "OAI_SITES_AUTH_TOKEN=$SITES_TOKEN"
+          } >> "$GITHUB_ENV"
+
+      - name: Collect and publish close
+        run: python3 20/m.py
