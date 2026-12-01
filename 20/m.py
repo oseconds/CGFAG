@@ -66,17 +66,17 @@ def parse_quote(item):
     })
 
     legacy = re.search(
-        r'<div[^>]*class=["\\'][^"\\']*YMlKec[^"\\']*fxKbKc[^"\\']*["\\'][^>]*>([\\s\\S]*?)</div>',
+        r'<div[^>]*class="[^"]*YMlKec[^"]*fxKbKc[^"]*"[^>]*>([\\s\\S]*?)</div>',
         page, re.I
     )
     name_match = re.search(
-        r'<div[^>]*class=["\\'][^"\\']*gO24Ff[^"\\']*["\\'][^>]*>([\\s\\S]*?)</div>',
+        r'<div[^>]*class="[^"]*gO24Ff[^"]*"[^>]*>([\\s\\S]*?)</div>',
         page, re.I
     )
     main_start = name_match.start() if name_match else 0
     main = page[main_start:main_start + 20000]
     current = re.search(
-        r'<span[^>]*jsname=["\\']Pdsbrc["\\'][^>]*>\\s*<span[^>]*>([\\s\\S]*?)</span>\\s*</span>',
+        r'<span[^>]*jsname="Pdsbrc"[^>]*>\\s*<span[^>]*>([\\s\\S]*?)</span>\\s*</span>',
         main, re.I
     )
     price_match = legacy or current
