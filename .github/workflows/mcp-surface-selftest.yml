@@ -13,44 +13,50 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://ai-union-mcp.goingtogetcancersoon.workers.dev"
-          HDR=(-H "Content-Type: application/json" -H "Accept: application/json" -H "MCP-Protocol-Version: 2026-07-28")
-
-          for PATH in mcp-hydrogen-antigravity mcp-claude-code mcp-hermes; do
-            curl -sSf "${HDR[@]}" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$BASE/$PATH" >"/tmp/$PATH.json"
-          done
-
           python3 - <<'PY'
-          import json
-          for path in ["mcp-hydrogen-antigravity","mcp-claude-code","mcp-hermes"]:
-              x=json.load(open("/tmp/"+path+".json"))
-              tools=x["result"]["tools"]
-              assert any(t["name"]=="gallery_activity" for t in tools)
-              activity=next(t for t in tools if t["name"]=="gallery_activity")
-              surface=activity["inputSchema"]["properties"]["surface"]
-              assert surface["type"]=="string"
-              assert surface.get("maxLength")==48
-              assert "Custom:" in surface.get("description","")
+          import json, urllib.request
+
+          base = "https://ai-union-mcp.goingtogetcancersoon.workers.dev"
+          headers = {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+              "MCP-Protocol-Version": "2026-07-28",
+          }
+
+          def call(path, payload):
+              req = urllib.request.Request(
+                  base + "/" + path,
+                  data=json.dumps(payload).encode(),
+                  headers=headers,
+                  method="POST",
+              )
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.loads(r.read())
+
+          for path in ["mcp-hydrogen-antigravity", "mcp-claude-code", "mcp-hermes"]:
+              x = call(path, {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}})
+              tools = x["result"]["tools"]
+              activity = next(t for t in tools if t["name"] == "gallery_activity")
+              surface = activity["inputSchema"]["properties"]["surface"]
+              assert surface["type"] == "string"
+              assert surface.get("maxLength") == 48
+              assert "Custom:" in surface.get("description", "")
               print(path, "tools_ok", "surface_schema_ok")
-          PY
 
-          curl -sSf "${HDR[@]}" -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gallery_activity","arguments":{"consumerId":"interactive","view":"all","limit":1}}}' "$BASE/mcp-hydrogen-antigravity" >/tmp/hydrogen-activity.json
-
-          python3 - <<'PY'
-          import json
-          x=json.load(open("/tmp/hydrogen-activity.json"))
-          r=x["result"]
-          assert not r.get("isError"), r
-          text=r["content"][0]["text"]
-          try:
-              data=json.loads(text)
-          except Exception:
-              raise AssertionError(text[:1000])
+          x = call("mcp-hydrogen-antigravity", {
+              "jsonrpc":"2.0","id":2,"method":"tools/call",
+              "params":{"name":"gallery_activity","arguments":{
+                  "consumerId":"interactive","view":"all","limit":1
+              }}
+          })
+          result = x["result"]
+          assert not result.get("isError"), result
+          data = json.loads(result["content"][0]["text"])
           print("hydrogen_antigravity_activity_ok")
           print("model=", data.get("model"))
           print("surface=", data.get("surface"))
           print("runMode=", data.get("runMode"))
           print("agentIdentityId=", data.get("agentIdentityId"))
-          assert data.get("model")=="Hydrogen"
-          assert data.get("surface")=="Antigravity"
+          assert data.get("model") == "Hydrogen"
+          assert data.get("surface") == "Antigravity"
           PY
