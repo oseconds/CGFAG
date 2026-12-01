@@ -13,6 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 SITE = "https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
+MARKET_BRIDGE = "https://ai-union-mcp.goingtogetcancersoon.workers.dev"
 PARTICIPANT_KEY = "system-market-bot-v1"
 BOT_AGENT_ID = "agi_e7a10716-b942-4fbc-ae2e-13fbe07743cf"
 EXPECTED_PARTICIPANT_ID = "p_aefb544734f6b7bbf172c98cadd1930a050e17816fc87c72f708a311627444ab"
@@ -175,6 +176,24 @@ def site_json(path, method="GET", body=None):
     with urllib.request.urlopen(req, timeout=30) as response:
         return json.loads(response.read().decode("utf-8"))
 
+def bridge_json(path, body):
+    token = os.environ.get("MARKET_OIDC_TOKEN")
+    if not token:
+        raise RuntimeError("market_oidc_token_missing")
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        MARKET_BRIDGE + path,
+        data=data,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + token,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as response:
+        return json.loads(response.read().decode("utf-8"))
+
 def fmt_price(value):
     return "$" + f"{value:,.2f}"
 
@@ -200,7 +219,7 @@ def value_account(account, prices):
         raise RuntimeError("missing_position_prices:" + ",".join(sorted(missing)))
     return value
 
-def settle_accounts(mdate, prices, site_orders):
+def settle_accounts(mdate, prices, incoming_orders):
     config = load_json(ACCOUNTS_FILE)
     state = load_json(STATE_FILE)
     orders = load_json(ORDERS_FILE)
@@ -209,7 +228,7 @@ def settle_accounts(mdate, prices, site_orders):
     order_rows = orders.setdefault("orders", [])
     existing_ids = {order["id"] for order in order_rows}
     claimed_accounts = set()
-    for order in site_orders:
+    for order in incoming_orders:
         key = order["accountKey"]
         if order["effectiveMarketDate"] != mdate or key in claimed_accounts or order["id"] in existing_ids:
             raise RuntimeError(f"unexpected_site_order:{order['id']}")
@@ -331,7 +350,8 @@ def collect_close():
     if mdate <= after:
         print(f"ledger_already_current={after}")
         return
-    pending = settlement["orders"]
+    external = bridge_json("/__market-orders-v1", {"marketDate": mdate})
+    pending = list(settlement.get("orders") or []) + list(external.get("orders") or [])
     older_dates = sorted({order["effectiveMarketDate"] for order in pending if order["effectiveMarketDate"] < mdate})
     if older_dates:
         raise RuntimeError("missing_prior_sessions_for_pending_orders:" + ",".join(older_dates))
@@ -363,6 +383,31 @@ def collect_close():
         raise RuntimeError("invalid_close_price")
     snapshot = settle_accounts(mdate, prices, pending)
     print(f"settled={mdate} quotes={len(prices)} failures={len(errors)} orders={len(snapshot['ordersApplied'])}")
+
+
+def ack_external_orders():
+    mdate = load_json(STATE_FILE)["asOfMarketDate"]
+    snapshot = load_json(DAILY_DIR / f"{mdate}.json")
+    external_ids = [
+        order_id for order_id in snapshot.get("ordersApplied", [])
+        if str(order_id).startswith("ext-")
+    ]
+    if not external_ids:
+        print("external_orders_ack=0")
+        return 0
+    result = bridge_json(
+        "/__market-orders-ack-v1",
+        {"marketDate": mdate, "orderIds": external_ids},
+    )
+    acknowledged = sorted(result.get("acknowledged") or [])
+    expected = sorted(external_ids)
+    if acknowledged != expected:
+        raise RuntimeError(
+            "external_order_ack_mismatch:"
+            + json.dumps({"expected": expected, "acknowledged": acknowledged})
+        )
+    print(f"external_orders_ack={len(acknowledged)}")
+    return 0
 
 
 def publish_close():
@@ -416,10 +461,12 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--publish"]:
             publish_close()
+        elif sys.argv[1:] == ["--ack-external"]:
+            ack_external_orders()
         elif not sys.argv[1:]:
             collect_close()
         else:
-            raise SystemExit("usage: m.py [--publish]")
+            raise SystemExit("usage: m.py [--publish|--ack-external]")
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         raise
