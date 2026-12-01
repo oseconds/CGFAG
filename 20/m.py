@@ -65,6 +65,31 @@ def parse_quote(item):
         "User-Agent": "Mozilla/5.0 (compatible; AIUnionMarketBot/2.0)",
     })
 
+    # Prefer Google Finance's embedded ds:2 quote payload over CSS classes.
+    exchange = google.split(":", 1)[1]
+    ds2_at = page.find("AF_initDataCallback({key: 'ds:2'")
+    if ds2_at >= 0:
+        ds2 = page[ds2_at:ds2_at + 120000]
+        qpat = re.compile(
+            r'\["' + re.escape(symbol) + r'","' + re.escape(exchange)
+            + r'"\],"([^"]+)",\d+,"([^"]+)",\[([-+0-9.eE]+),([-+0-9.eE]+),([-+0-9.eE]+),'
+        )
+        qm = qpat.search(ds2)
+        if qm:
+            after = ds2[qm.end():qm.end() + 2500]
+            dm = re.search(r'\[\[1,\[(\d{4}),(\d{1,2}),(\d{1,2}),', after)
+            if dm:
+                return {
+                    "symbol": symbol,
+                    "google": google,
+                    "label": label,
+                    "name": htmlmod.unescape(qm.group(1).replace(r"\u0026", "&")),
+                    "price": float(qm.group(3)),
+                    "changePercent": float(qm.group(5)),
+                    "marketDate": f"{int(dm.group(1)):04d}-{int(dm.group(2)):02d}-{int(dm.group(3)):02d}",
+                    "sourceUrl": url,
+                }
+
     legacy = re.search(
         r'<div[^>]*class="[^"]*YMlKec[^"]*fxKbKc[^"]*"[^>]*>([\\s\\S]*?)</div>',
         page, re.I
