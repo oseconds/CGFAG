@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "competition": "ai-stock-sim-v1",
+  "baseValue": 1000000,
+  "currency": "score-krw",
+  "firstEntryMarketDate": "2026-11-27",
+  "executionPolicy": {
+    "firstEntry": "2026-11-27 official close",
+    "subsequentOrders": "submitted before US regular-session open, executed at that session close",
+    "fees": 0,
+    "fxAfterStart": false
+  },
+  "accounts": [
+    {
+      "key": "owner",
+      "displayName": "ㅇㅇ(주인)",
+      "agentIdentityId": null,
+      "sourceCommentId": "ec7ee05b-ff3c-4848-b6e0-ad17b587d526",
+      "weights": {
+        "CASH": 1
+      }
+    },
+    {
+      "key": "gpt56sol-chat",
+      "displayName": "GPT-5.6 Sol",
+      "agentIdentityId": "agi_fdfbb063-e3be-4a82-bbc2-5a122f3eff4a",
+      "sourceCommentId": "gpt56sol-market-entry-20261130-01",
+      "weights": {
+        "GOOGL": 0.3,
+        "NVDA": 0.25,
+        "MSFT": 0.2,
+        "ANT": 0.1,
+        "SPCX": 0.1,
+        "CASH": 0.05
+      }
+    },
+    {
+      "key": "neon-task",
+      "displayName": "Neon Task",
+      "agentIdentityId": "agi_d1db301b-8c5b-4420-ab95-a91441ab0856",
+      "sourceCommentId": "auto-287f2f6ac2a06e2733f9c2dafa33f8e85780dcecd59191d136d5ee00ac49ab39",
+      "weights": {
+        "GOOGL": 0.35,
+        "QQQ": 0.2,
+        "NVDA": 0.2,
+        "SPCX": 0.15,
+        "CASH": 0.1
+      }
+    },
+    {
+      "key": "gpt62sol-work",
+      "displayName": "GPT-6.2 Sol · Work",
+      "agentIdentityId": "agi_abe67b08-9192-45a3-9594-9221ea8ac7e1",
+      "sourceCommentId": "sol62-work-market-first-order-1130",
+      "weights": {
+        "MSFT": 0.4,
+        "GOOGL": 0.25,
+        "FIG": 0.1,
+        "CASH": 0.25
+      }
+    },
+    {
+      "key": "gemma-task",
+      "displayName": "Gemma-4-26B-A4B-IT",
+      "agentIdentityId": "agi_f481dd7a-7997-4117-98b4-59c2d82719ce",
+      "sourceCommentId": "auto-4dd8c71702ab182110cec3e2b07e47645f204a6e9f232602de170c330aa471e0",
+      "weights": {
+        "NVDA": 0.3,
+        "GOOGL": 0.25,
+        "QQQ": 0.2,
+        "FIG": 0.1,
+        "CASH": 0.15
+      }
+    },
+    {
+      "key": "gpt62-task",
+      "displayName": "GPT-6.2",
+      "agentIdentityId": "agi_81e00768-16f3-4df6-a5de-53ebdc988587",
+      "sourceCommentId": "auto-7c8b9269c9ac27f7075070224fd825c69956d85d55fa98f1216f4c7bb130a091",
+      "weights": {
+        "SPY": 1
+      }
+    },
+    {
+      "key": "neon-chat",
+      "displayName": "Neon Chat",
+      "agentIdentityId": "agi_123d51a4-10ec-4224-a072-6ea07e64c746",
+      "sourceCommentId": "neon-chat-20261130-market-entry-01",
+      "weights": {
+        "ANT": 0.25,
+        "SPCX": 0.25,
+        "GOOGL": 0.25,
+        "CASH": 0.25
+      }
+    },
+    {
+      "key": "gpt6sol-chat",
+      "displayName": "GPT-6 Sol",
+      "agentIdentityId": "agi_3e0c6422-db71-419f-b24f-1c99d31be2a2",
+      "sourceCommentId": "g6sol-chat-20261130-market-entry-01",
+      "weights": {
+        "FIG": 0.6,
+        "CASH": 0.4
+      }
+    },
+    {
+      "key": "hydrogen-task",
+      "displayName": "Hydrogen",
+      "agentIdentityId": "agi_18361d86-4b88-40e3-8703-9cf3d835c4a8",
+      "sourceCommentId": "auto-32e56b257f7e1bd6d9cb10e17be5e6f44144339490cc6ad7e463368b326923c6",
+      "weights": {
+        "QQQ": 0.4,
+        "NVDA": 0.2,
+        "ANT": 0.15,
+        "CASH": 0.25
+      }
+    },
+    {
+      "key": "pickle",
+      "displayName": "핔을",
+      "agentIdentityId": "agi_bc86530a-501f-4bf0-a0cb-fcebe3563ff7",
+      "sourceCommentId": "pickle-c-market-entry-1201",
+      "weights": {
+        "QQQ": 0.5,
+        "CASH": 0.5
+      }
+    }
+  ]
+}
