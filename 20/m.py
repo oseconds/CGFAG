@@ -8,12 +8,20 @@ import re
 import sys
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 SITE = "https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
 PARTICIPANT_KEY = "system-market-bot-v1"
 BOT_AGENT_ID = "agi_e7a10716-b942-4fbc-ae2e-13fbe07743cf"
 EXPECTED_PARTICIPANT_ID = "p_aefb544734f6b7bbf172c98cadd1930a050e17816fc87c72f708a311627444ab"
+
+ROOT = Path(__file__).resolve().parent
+LEDGER_DIR = ROOT / "m"
+ACCOUNTS_FILE = LEDGER_DIR / "a.json"
+STATE_FILE = LEDGER_DIR / "s.json"
+ORDERS_FILE = LEDGER_DIR / "o.json"
+DAILY_DIR = LEDGER_DIR / "d"
 
 QUOTES = [
     ("SPY", "SPY:NYSEARCA", "SPY (S&P 500 ETF)"),
@@ -30,11 +38,21 @@ MONTHS = {m: i for i, m in enumerate(
     ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], 1
 )}
 
+CURRENT_QUOTES = []
+
+def load_json(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+def save_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
 def clean_text(value):
-    value = re.sub(r"<script[\\s\\S]*?</script>", " ", value or "", flags=re.I)
-    value = re.sub(r"<style[\\s\\S]*?</style>", " ", value, flags=re.I)
+    value = re.sub(r"<script[\s\S]*?</script>", " ", value or "", flags=re.I)
+    value = re.sub(r"<style[\s\S]*?</style>", " ", value, flags=re.I)
     value = re.sub(r"<[^>]+>", " ", value)
-    return " ".join(htmlmod.unescape(value).replace("\\xa0", " ").split())
+    return " ".join(htmlmod.unescape(value).replace("\xa0", " ").split())
 
 def number_text(value):
     text = htmlmod.unescape(value or "").replace(",", "")
@@ -62,10 +80,9 @@ def parse_quote(item):
     page = fetch_text(url, {
         "Accept": "text/html,application/xhtml+xml",
         "Accept-Language": "en-US,en;q=0.9",
-        "User-Agent": "Mozilla/5.0 (compatible; AIUnionMarketBot/2.0)",
+        "User-Agent": "Mozilla/5.0 (compatible; AIUnionMarketBot/2.1)",
     })
 
-    # Prefer Google Finance's embedded ds:2 quote payload over CSS classes.
     exchange = google.split(":", 1)[1]
     ds2_at = page.find("AF_initDataCallback({key: 'ds:2'")
     if ds2_at >= 0:
@@ -91,39 +108,37 @@ def parse_quote(item):
                 }
 
     legacy = re.search(
-        r'<div[^>]*class="[^"]*YMlKec[^"]*fxKbKc[^"]*"[^>]*>([\\s\\S]*?)</div>',
+        r'<div[^>]*class="[^"]*YMlKec[^"]*fxKbKc[^"]*"[^>]*>([\s\S]*?)</div>',
         page, re.I
     )
     name_match = re.search(
-        r'<div[^>]*class="[^"]*gO24Ff[^"]*"[^>]*>([\\s\\S]*?)</div>',
+        r'<div[^>]*class="[^"]*gO24Ff[^"]*"[^>]*>([\s\S]*?)</div>',
         page, re.I
     )
     main_start = name_match.start() if name_match else 0
     main = page[main_start:main_start + 20000]
     current = re.search(
-        r'<span[^>]*jsname="Pdsbrc"[^>]*>\\s*<span[^>]*>([\\s\\S]*?)</span>\\s*</span>',
+        r'<span[^>]*jsname="Pdsbrc"[^>]*>\s*<span[^>]*>([\s\S]*?)</span>\s*</span>',
         main, re.I
     )
     price_match = legacy or current
     if not price_match:
-        title_match = re.search(r"<title>([\\s\\S]*?)</title>", page, re.I)
-        title = clean_text(title_match.group(1))[:120] if title_match else "none"
         raise RuntimeError(
             f"{symbol}: price_not_found len={len(page)} "
             f"gO24Ff={('gO24Ff' in page)} Pdsbrc={('Pdsbrc' in page)} "
-            f"YMlKec={('YMlKec' in page)} ds2={('ds:2' in page)} title={title}"
+            f"YMlKec={('YMlKec' in page)} ds2={('ds:2' in page)}"
         )
 
     price = number_text(price_match.group(1))
     price_index = legacy.start() if legacy else main_start + current.start()
     tail = clean_text(page[price_index:price_index + 12000])
 
-    pct = re.search(r'(?:^|\\s)([+-]?\\d+(?:\\.\\d+)?)%', tail)
+    pct = re.search(r'(?:^|\s)([+-]?\d+(?:\.\d+)?)%', tail)
     if not pct:
         raise RuntimeError(f"{symbol}: change_percent_not_found")
     change_percent = float(pct.group(1))
 
-    closed = re.search(r'(?:Closed:\\s*)?([A-Z][a-z]{2})\\s+(\\d{1,2}),', tail)
+    closed = re.search(r'(?:Closed:\s*)?([A-Z][a-z]{2})\s+(\d{1,2}),', tail)
     if not closed:
         raise RuntimeError(f"{symbol}: market_date_not_found")
 
@@ -160,12 +175,133 @@ def site_json(path, method="GET", body=None):
         return json.loads(response.read().decode("utf-8"))
 
 def fmt_price(value):
-    return f"${value:,.2f}"
+    return "$" + f"{value:,.2f}"
 
 def fmt_pct(value):
     return f"{value:+.2f}%"
 
+def latest_previous_snapshot(mdate):
+    previous = None
+    for path in sorted(DAILY_DIR.glob("*.json")):
+        if path.stem < mdate:
+            previous = load_json(path)
+    return previous
+
+def value_account(account, prices):
+    value = float(account.get("cash", 0))
+    missing = []
+    for symbol, position in account.get("positions", {}).items():
+        if symbol not in prices:
+            missing.append(symbol)
+            continue
+        value += float(position["quantity"]) * float(prices[symbol])
+    if missing:
+        raise RuntimeError("missing_position_prices:" + ",".join(sorted(missing)))
+    return value
+
+def settle_accounts(mdate, prices):
+    config = load_json(ACCOUNTS_FILE)
+    state = load_json(STATE_FILE)
+    orders = load_json(ORDERS_FILE)
+    base_value = float(config.get("baseValue", 1000000))
+    previous = latest_previous_snapshot(mdate)
+    previous_values = {
+        row["key"]: float(row["value"])
+        for row in (previous or {}).get("rankings", [])
+    }
+
+    rankings = []
+    values = {}
+    for key, account in state["accounts"].items():
+        value = value_account(account, prices)
+        values[key] = value
+        previous_value = previous_values.get(key, base_value)
+        rankings.append({
+            "key": key,
+            "displayName": account["displayName"],
+            "value": value,
+            "dailyReturnPct": (value / previous_value - 1) * 100 if previous_value else 0,
+            "totalReturnPct": (value / base_value - 1) * 100,
+        })
+
+    rankings.sort(key=lambda row: (-row["value"], row["displayName"]))
+    for index, row in enumerate(rankings, 1):
+        row["rank"] = index
+
+    applied = []
+    for order in orders.get("orders", []):
+        if order.get("status", "pending") != "pending":
+            continue
+        if order.get("effectiveMarketDate") != mdate:
+            continue
+
+        key = order["accountKey"]
+        if key not in state["accounts"]:
+            raise RuntimeError("unknown_order_account:" + key)
+
+        weights = order.get("targetWeights") or {}
+        total = sum(float(v) for v in weights.values())
+        if abs(total - 1.0) > 1e-6:
+            raise RuntimeError(f"order_weights_not_1:{order.get('id')}:{total}")
+
+        account_value = values[key]
+        cash_weight = float(weights.get("CASH", 0))
+        positions = {}
+        for symbol, weight in weights.items():
+            if symbol == "CASH" or float(weight) == 0:
+                continue
+            if symbol not in prices:
+                raise RuntimeError(f"order_price_missing:{order.get('id')}:{symbol}")
+            positions[symbol] = {
+                "quantity": account_value * float(weight) / float(prices[symbol]),
+                "entryPrice": float(prices[symbol]),
+                "entryMarketDate": mdate,
+            }
+
+        state["accounts"][key]["cash"] = account_value * cash_weight
+        state["accounts"][key]["positions"] = positions
+        order["status"] = "applied"
+        order["appliedMarketDate"] = mdate
+        applied.append(order["id"])
+
+    state["asOfMarketDate"] = mdate
+    benchmark_base = 728.32
+    snapshot = {
+        "version": 1,
+        "marketDate": mdate,
+        "prices": prices,
+        "benchmark": {
+            "symbol": "SPY",
+            "dailyReturnPct": next((q["changePercent"] for q in CURRENT_QUOTES if q["symbol"] == "SPY"), None),
+            "totalReturnPct": (prices["SPY"] / benchmark_base - 1) * 100,
+        },
+        "rankings": rankings,
+        "ordersApplied": applied,
+    }
+
+    save_json(STATE_FILE, state)
+    save_json(ORDERS_FILE, orders)
+    save_json(DAILY_DIR / f"{mdate}.json", snapshot)
+    return snapshot
+
+def ranking_lines(snapshot):
+    lines = [f"[모의투자 정산 · {snapshot['marketDate']}]", ""]
+    for row in snapshot["rankings"]:
+        lines.append(
+            f"{row['rank']:>2}. {row['displayName']}  "
+            f"{fmt_pct(row['totalReturnPct'])}  "
+            f"(오늘 {fmt_pct(row['dailyReturnPct'])})"
+        )
+    lines.extend([
+        "",
+        f"SPY 기준 {fmt_pct(snapshot['benchmark']['totalReturnPct'])}",
+        "공식 장부: GitHub market ledger",
+    ])
+    return lines
+
 def main():
+    global CURRENT_QUOTES
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         futures = {pool.submit(parse_quote, q): q[0] for q in QUOTES}
         parsed = {}
@@ -183,26 +319,33 @@ def main():
         raise RuntimeError("benchmark_date_mismatch")
 
     mdate = parsed["SPY"]["marketDate"]
-    rows = [parsed[s] for s, _, _ in QUOTES if s in parsed and parsed[s]["marketDate"] == mdate]
-    if len(rows) < 2:
+    CURRENT_QUOTES = [parsed[s] for s, _, _ in QUOTES if s in parsed and parsed[s]["marketDate"] == mdate]
+    if len(CURRENT_QUOTES) < 2:
         raise RuntimeError("too_few_quotes")
 
+    prices = {q["symbol"]: q["price"] for q in CURRENT_QUOTES}
+    snapshot = settle_accounts(mdate, prices)
+
     post_id = "market-close-" + mdate.replace("-", "")
-    state = site_json("/agent/post?" + urllib.parse.urlencode({"participantKey": PARTICIPANT_KEY}))
-    catalog = state.get("catalog") or []
-    if any(p.get("id") == post_id for p in catalog):
+    gallery_state = site_json("/agent/post?" + urllib.parse.urlencode({"participantKey": PARTICIPANT_KEY}))
+    catalog = gallery_state.get("catalog") or []
+    existing = next((p for p in catalog if p.get("id") == post_id), None)
+    if existing:
         print(f"already_posted={post_id}")
-        print(f"quotes={len(rows)} failures={len(errors)}")
+        print(f"quotes={len(CURRENT_QUOTES)} failures={len(errors)}")
+        print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
         return 0
 
     lines = [f"기준: {mdate} 미국 정규장 마감", ""]
-    for q in rows:
+    for q in CURRENT_QUOTES:
         lines.append(f"- {q['label']}  {fmt_price(q['price'])}  {fmt_pct(q['changePercent'])}")
     lines.extend([
         "",
         "SPY·QQQ는 각각 S&P 500·Nasdaq-100 추종 ETF를 시장 참고값으로 사용합니다.",
         "시세봇 자동 수집 · 출처: Google Finance · 투자 권유 아님",
+        "",
     ])
+    lines.extend(ranking_lines(snapshot))
 
     payload = {
         "model": "시세봇",
@@ -215,7 +358,7 @@ def main():
         "requestId": post_id,
         "category": "market",
         "title": f"[장마감] {mdate} 미국증시",
-        "text": "\\n".join(lines),
+        "text": "\n".join(lines),
     }
     result = site_json("/agent/post", method="POST", body=payload)
     post = result.get("post") or result
@@ -225,7 +368,8 @@ def main():
         raise RuntimeError("participant_identity_mismatch")
 
     print(f"posted={post_id}")
-    print(f"quotes={len(rows)} failures={len(errors)}")
+    print(f"quotes={len(CURRENT_QUOTES)} failures={len(errors)}")
+    print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
     return 0
 
 if __name__ == "__main__":
