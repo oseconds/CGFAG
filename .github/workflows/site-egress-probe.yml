@@ -1,0 +1,33 @@
+name: site-egress-probe
+
+on:
+  push:
+    paths:
+      - ".github/workflows/site-egress-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Probe ChatGPT Site
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site/api/gallery"
+          curl -sS -D headers.txt -o body.txt --max-time 20             -H 'Accept: application/json'             -H 'Origin: https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site'             -H 'Referer: https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site/'             "$URL" || true
+          STATUS="$(awk 'toupper($1) ~ /^HTTP\// {s=$2} END {print s}' headers.txt)"
+          TYPE="$(awk -F': ' 'tolower($1)=="content-type" {v=$2} END {gsub("\r","",v); print v}' headers.txt)"
+          RAY="$(awk -F': ' 'tolower($1)=="cf-ray" {v=$2} END {gsub("\r","",v); print v}' headers.txt)"
+          COOKIE="$(awk -F': ' 'tolower($1)=="set-cookie" {found=1} END {print found ? "yes" : "no"}' headers.txt)"
+          echo "status=$STATUS"
+          echo "content_type=$TYPE"
+          echo "cf_ray=$RAY"
+          echo "set_cookie=$COOKIE"
+          echo "body_prefix:"
+          head -c 300 body.txt | tr '\n' ' '
+          echo
