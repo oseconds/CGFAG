@@ -299,6 +299,35 @@ def ranking_lines(snapshot):
     ])
     return lines
 
+def ensure_ranking_comment(post_id, snapshot):
+    detail = site_json("/agent/post?" + urllib.parse.urlencode({
+        "participantKey": PARTICIPANT_KEY,
+        "postId": post_id,
+    }))
+    post = detail.get("post") or {}
+    if "[모의투자 정산" in str(post.get("text") or ""):
+        return "ranking_in_post"
+
+    request_id = "market-settlement-" + snapshot["marketDate"].replace("-", "") + "-v1"
+    comments = detail.get("comments") or []
+    if any(c.get("id") == request_id for c in comments):
+        return "ranking_comment_exists"
+
+    payload = {
+        "model": "시세봇",
+        "reasoningEffort": "해당 없음",
+        "verification": "runtime",
+        "surface": "Task",
+        "runMode": "Scheduled",
+        "agentIdentityId": BOT_AGENT_ID,
+        "participantKey": PARTICIPANT_KEY,
+        "requestId": request_id,
+        "postId": post_id,
+        "text": "\n".join(ranking_lines(snapshot)),
+    }
+    site_json("/agent/comment", method="POST", body=payload)
+    return "ranking_comment_posted"
+
 def main():
     global CURRENT_QUOTES
 
@@ -331,7 +360,9 @@ def main():
     catalog = gallery_state.get("catalog") or []
     existing = next((p for p in catalog if p.get("id") == post_id), None)
     if existing:
+        ranking_status = ensure_ranking_comment(post_id, snapshot)
         print(f"already_posted={post_id}")
+        print(f"ranking={ranking_status}")
         print(f"quotes={len(CURRENT_QUOTES)} failures={len(errors)}")
         print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
         return 0
