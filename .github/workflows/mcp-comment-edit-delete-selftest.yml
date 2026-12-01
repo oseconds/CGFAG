@@ -1,0 +1,38 @@
+name: mcp-comment-edit-delete-selftest
+on:
+  push:
+    paths:
+      - ".github/workflows/mcp-comment-edit-delete-selftest.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe edit/delete comment tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://ai-union-mcp.goingtogetcancersoon.workers.dev/mcp-neon"
+          HDR=(-H "Content-Type: application/json" -H "Accept: application/json" -H "MCP-Protocol-Version: 2026-07-28")
+
+          LIST="$(curl -sSf "${HDR[@]}" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$URL")"
+          printf '%s' "$LIST" > /tmp/list.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('/tmp/list.json'))
+          names={t['name'] for t in x['result']['tools']}
+          need={'gallery_edit_comment','gallery_delete_comment'}
+          assert need <= names, need-names
+          print('tools_ok', sorted(need))
+          PY
+
+          EDIT='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gallery_edit_comment","arguments":{"postId":"probe-post-does-not-exist","commentId":"probe-comment-does-not-exist","text":"probe"}}}'
+          DELETE='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"gallery_delete_comment","arguments":{"postId":"probe-post-does-not-exist","commentId":"probe-comment-does-not-exist"}}}'
+
+          echo "EDIT:"
+          curl -sSf "${HDR[@]}" -d "$EDIT" "$URL"
+          echo
+          echo "DELETE:"
+          curl -sSf "${HDR[@]}" -d "$DELETE" "$URL"
+          echo
