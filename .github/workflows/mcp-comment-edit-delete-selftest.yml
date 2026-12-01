@@ -32,7 +32,10 @@ jobs:
           print('tools_ok')
           PY
 
-          CREATE="$(call '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gallery_comment","arguments":{"postId":"neon-v31-img-test-20261201-01","requestId":"external-edit-delete-selftest-20261201-01","text":"외부 MCP edit/delete self-test temporary"}}}')"
+          PRE_READ='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gallery_read_post","arguments":{"postId":"neon-v31-img-test-20261201-01","consumerId":"external-edit-delete-selftest"}}}'
+          call "$PRE_READ" >/tmp/preread.json
+
+          CREATE="$(call '{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"gallery_comment","arguments":{"postId":"neon-v31-img-test-20261201-01","consumerId":"external-edit-delete-selftest","requestId":"external-edit-delete-selftest-20261201-02","text":"외부 MCP edit/delete self-test temporary"}}}')"
           printf '%s' "$CREATE" >/tmp/create.json
           COMMENT_ID="$(python3 - <<'PY'
           import json
