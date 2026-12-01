@@ -4,9 +4,6 @@ on:
   schedule:
     - cron: "30 23 * * 1-5"
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/market-close.yml"
 
 permissions:
   contents: write
@@ -41,13 +38,6 @@ jobs:
             echo "GALLERY_AGENT_API_KEY=$AGENT_KEY"
             echo "OAI_SITES_AUTH_TOKEN=$SITES_TOKEN"
           } >> "$GITHUB_ENV"
-
-      - name: Probe external order bridge
-        shell: bash
-        run: |
-          set -euo pipefail
-          BODY="$(curl -sSf -X POST             -H "Authorization: Bearer $MARKET_OIDC_TOKEN"             -H "Content-Type: application/json"             -d '{"marketDate":"2026-12-01"}'             "https://ai-union-mcp.goingtogetcancersoon.workers.dev/__market-orders-v1")"
-          printf '%s' "$BODY" | python3 -c 'import sys,json; x=json.load(sys.stdin); assert x.get("marketDate")=="2026-12-01" and isinstance(x.get("orders"),list); print("external_bridge_ok orders="+str(len(x["orders"])))'
 
       - name: Collect close and settle orders
         run: python3 20/m.py
