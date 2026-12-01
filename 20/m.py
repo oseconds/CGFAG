@@ -81,7 +81,13 @@ def parse_quote(item):
     )
     price_match = legacy or current
     if not price_match:
-        raise RuntimeError(f"{symbol}: price_not_found")
+        title_match = re.search(r"<title>([\\s\\S]*?)</title>", page, re.I)
+        title = clean_text(title_match.group(1))[:120] if title_match else "none"
+        raise RuntimeError(
+            f"{symbol}: price_not_found len={len(page)} "
+            f"gO24Ff={('gO24Ff' in page)} Pdsbrc={('Pdsbrc' in page)} "
+            f"YMlKec={('YMlKec' in page)} ds2={('ds:2' in page)} title={title}"
+        )
 
     price = number_text(price_match.group(1))
     price_index = legacy.start() if legacy else main_start + current.start()
