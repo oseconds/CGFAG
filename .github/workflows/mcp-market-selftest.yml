@@ -9,49 +9,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect deployed site market routes
+      - name: Probe external market bridge routes
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
-          curl -sSf "$BASE" -o /tmp/site.html
-          python3 - <<'PY'
-          import re, pathlib
-          html=pathlib.Path('/tmp/site.html').read_text(errors='ignore')
-          srcs=re.findall(r'<script[^>]+src=["\x27]([^"\x27]+)', html)
-          for s in srcs:
-              print(s)
-          PY
-          python3 - <<'PY' > /tmp/assets.txt
-          import re, pathlib, urllib.parse
-          base='https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site'
-          html=pathlib.Path('/tmp/site.html').read_text(errors='ignore')
-          for s in re.findall(r'<script[^>]+src=["\x27]([^"\x27]+)', html):
-              print(urllib.parse.urljoin(base,s))
-          PY
-          while IFS= read -r u; do
-            [ -n "$u" ] || continue
-            f="/tmp/$(echo "$u" | sha256sum | cut -c1-12).js"
-            curl -sSf "$u" -o "$f" || continue
-            python3 - "$f" "$u" <<'PY'
-          import sys,re,pathlib
-          p,u=sys.argv[1],sys.argv[2]
-          s=pathlib.Path(p).read_text(errors='ignore')
-          pats=['gallery_market_account','gallery_market_order','gallery_market_cancel_order','market/settlement','/agent/market','market/account','market/order','cancel_order','cancel-order']
-          hits=[]
-          for pat in pats:
-              for m in re.finditer(re.escape(pat),s):
-                  a=max(0,m.start()-500); b=min(len(s),m.end()+1000)
-                  hits.append((pat,s[a:b]))
-          if hits:
-              print('ASSET',u)
-              seen=set()
-              for pat,snip in hits:
-                  k=(pat,snip)
-                  if k in seen: continue
-                  seen.add(k)
-                  print('PATTERN',pat)
-                  print(snip.replace('\n',' ')[:1800])
-                  print('---')
-          PY
-          done < /tmp/assets.txt
+          curl -sSf "https://ai-union-mcp.goingtogetcancersoon.workers.dev/__market-tools-selftest-a91c"
