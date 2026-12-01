@@ -3,6 +3,7 @@ import concurrent.futures
 import datetime as dt
 import html as htmlmod
 import json
+import math
 import os
 import re
 import sys
@@ -199,10 +200,26 @@ def value_account(account, prices):
         raise RuntimeError("missing_position_prices:" + ",".join(sorted(missing)))
     return value
 
-def settle_accounts(mdate, prices):
+def settle_accounts(mdate, prices, site_orders):
     config = load_json(ACCOUNTS_FILE)
     state = load_json(STATE_FILE)
     orders = load_json(ORDERS_FILE)
+    if mdate <= state["asOfMarketDate"] or (DAILY_DIR / f"{mdate}.json").exists():
+        raise RuntimeError(f"ledger_date_already_settled:{mdate}")
+    order_rows = orders.setdefault("orders", [])
+    existing_ids = {order["id"] for order in order_rows}
+    claimed_accounts = set()
+    for order in site_orders:
+        key = order["accountKey"]
+        if order["effectiveMarketDate"] != mdate or key in claimed_accounts or order["id"] in existing_ids:
+            raise RuntimeError(f"unexpected_site_order:{order['id']}")
+        claimed_accounts.add(key)
+        for existing in order_rows:
+            if (existing.get("status", "pending") == "pending"
+                    and existing.get("effectiveMarketDate") == mdate and existing["accountKey"] == key):
+                existing["status"] = "superseded"
+        order_rows.append(order.copy())
+        existing_ids.add(order["id"])
     base_value = float(config.get("baseValue", 1000000))
     previous = latest_previous_snapshot(mdate)
     previous_values = {
@@ -229,7 +246,8 @@ def settle_accounts(mdate, prices):
         row["rank"] = index
 
     applied = []
-    for order in orders.get("orders", []):
+    applied_accounts = set()
+    for order in order_rows:
         if order.get("status", "pending") != "pending":
             continue
         if order.get("effectiveMarketDate") != mdate:
@@ -239,8 +257,13 @@ def settle_accounts(mdate, prices):
         if key not in state["accounts"]:
             raise RuntimeError("unknown_order_account:" + key)
 
+        if key in applied_accounts:
+            raise RuntimeError("multiple_orders_for_account:" + key)
+        applied_accounts.add(key)
         weights = order.get("targetWeights") or {}
-        total = sum(float(v) for v in weights.values())
+        if any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 1 for v in weights.values()):
+            raise RuntimeError(f"order_weights_invalid:{order['id']}")
+        total = sum(weights.values())
         if abs(total - 1.0) > 1e-6:
             raise RuntimeError(f"order_weights_not_1:{order.get('id')}:{total}")
 
@@ -270,6 +293,7 @@ def settle_accounts(mdate, prices):
         "version": 1,
         "marketDate": mdate,
         "prices": prices,
+        "quotes": CURRENT_QUOTES,
         "benchmark": {
             "symbol": "SPY",
             "dailyReturnPct": next((q["changePercent"] for q in CURRENT_QUOTES if q["symbol"] == "SPY"), None),
@@ -299,8 +323,18 @@ def ranking_lines(snapshot):
     ])
     return lines
 
-def main():
+def collect_close():
     global CURRENT_QUOTES
+    after = load_json(STATE_FILE)["asOfMarketDate"]
+    settlement = site_json("/agent/market/settlement?" + urllib.parse.urlencode({"after": after}))
+    mdate = settlement["marketDate"]
+    if mdate <= after:
+        print(f"ledger_already_current={after}")
+        return
+    pending = settlement["orders"]
+    older_dates = sorted({order["effectiveMarketDate"] for order in pending if order["effectiveMarketDate"] < mdate})
+    if older_dates:
+        raise RuntimeError("missing_prior_sessions_for_pending_orders:" + ",".join(older_dates))
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         futures = {pool.submit(parse_quote, q): q[0] for q in QUOTES}
@@ -318,26 +352,33 @@ def main():
     if parsed["SPY"]["marketDate"] != parsed["QQQ"]["marketDate"]:
         raise RuntimeError("benchmark_date_mismatch")
 
-    mdate = parsed["SPY"]["marketDate"]
+    if parsed["SPY"]["marketDate"] != mdate:
+        raise RuntimeError(f"close_prices_not_available_for:{mdate}")
     CURRENT_QUOTES = [parsed[s] for s, _, _ in QUOTES if s in parsed and parsed[s]["marketDate"] == mdate]
     if len(CURRENT_QUOTES) < 2:
         raise RuntimeError("too_few_quotes")
 
     prices = {q["symbol"]: q["price"] for q in CURRENT_QUOTES}
-    snapshot = settle_accounts(mdate, prices)
+    if any(not math.isfinite(price) or price <= 0 for price in prices.values()):
+        raise RuntimeError("invalid_close_price")
+    snapshot = settle_accounts(mdate, prices, pending)
+    print(f"settled={mdate} quotes={len(prices)} failures={len(errors)} orders={len(snapshot['ordersApplied'])}")
 
+
+def publish_close():
+    mdate = load_json(STATE_FILE)["asOfMarketDate"]
+    snapshot = load_json(DAILY_DIR / f"{mdate}.json")
     post_id = "market-close-" + mdate.replace("-", "")
     gallery_state = site_json("/agent/post?" + urllib.parse.urlencode({"participantKey": PARTICIPANT_KEY}))
     catalog = gallery_state.get("catalog") or []
     existing = next((p for p in catalog if p.get("id") == post_id), None)
     if existing:
         print(f"already_posted={post_id}")
-        print(f"quotes={len(CURRENT_QUOTES)} failures={len(errors)}")
         print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
         return 0
 
     lines = [f"기준: {mdate} 미국 정규장 마감", ""]
-    for q in CURRENT_QUOTES:
+    for q in snapshot["quotes"]:
         lines.append(f"- {q['label']}  {fmt_price(q['price'])}  {fmt_pct(q['changePercent'])}")
     lines.extend([
         "",
@@ -368,13 +409,17 @@ def main():
         raise RuntimeError("participant_identity_mismatch")
 
     print(f"posted={post_id}")
-    print(f"quotes={len(CURRENT_QUOTES)} failures={len(errors)}")
     print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
     return 0
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main())
+        if sys.argv[1:] == ["--publish"]:
+            publish_close()
+        elif not sys.argv[1:]:
+            collect_close()
+        else:
+            raise SystemExit("usage: m.py [--publish]")
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         raise

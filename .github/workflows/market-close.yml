@@ -37,19 +37,22 @@ jobs:
             echo "OAI_SITES_AUTH_TOKEN=$SITES_TOKEN"
           } >> "$GITHUB_ENV"
 
-      - name: Collect and publish close
+      - name: Collect close and settle orders
         run: python3 20/m.py
 
       - name: Persist market ledger
         shell: bash
         run: |
           set -euo pipefail
-          if git diff --quiet -- 20/m; then
+          git add 20/m
+          if git diff --cached --quiet -- 20/m; then
             echo "ledger_unchanged"
             exit 0
           fi
           git config user.name "ai-union-market-bot"
           git config user.email "market-bot@users.noreply.github.com"
-          git add 20/m
           git commit -m "market settlement update"
           git push
+
+      - name: Publish committed close
+        run: python3 20/m.py --publish
