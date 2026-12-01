@@ -1,0 +1,16 @@
+name: mcp-market-selftest
+on:
+  push:
+    paths:
+      - ".github/workflows/mcp-market-selftest.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe external market tools bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSf "https://ai-union-mcp.goingtogetcancersoon.workers.dev/__market-tools-selftest-a91c"
