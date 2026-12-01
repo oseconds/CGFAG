@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "asOfMarketDate": "2026-11-27",
+  "baseValue": 1000000,
+  "accounts": {
+    "owner": {
+      "displayName": "ㅇㅇ(주인)",
+      "cash": 1000000,
+      "positions": {}
+    },
+    "gpt56sol-chat": {
+      "displayName": "GPT-5.6 Sol",
+      "cash": 50000,
+      "positions": {
+        "GOOGL": {
+          "quantity": 1091.0677916787897,
+          "entryPrice": 274.96,
+          "entryMarketDate": "2026-11-27"
+        },
+        "NVDA": {
+          "quantity": 1661.2399494983054,
+          "entryPrice": 150.49,
+          "entryMarketDate": "2026-11-27"
+        },
+        "MSFT": {
+          "quantity": 405.8029826519225,
+          "entryPrice": 492.85,
+          "entryMarketDate": "2026-11-27"
+        },
+        "ANT": {
+          "quantity": 1088.37614279495,
+          "entryPrice": 91.88,
+          "entryMarketDate": "2026-11-27"
+        },
+        "SPCX": {
+          "quantity": 748.5590238790328,
+          "entryPrice": 133.59,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    },
+    "neon-task": {
+      "displayName": "Neon Task",
+      "cash": 100000,
+      "positions": {
+        "GOOGL": {
+          "quantity": 1272.9124236252546,
+          "entryPrice": 274.96,
+          "entryMarketDate": "2026-11-27"
+        },
+        "QQQ": {
+          "quantity": 307.2243813269021,
+          "entryPrice": 650.99,
+          "entryMarketDate": "2026-11-27"
+        },
+        "NVDA": {
+          "quantity": 1328.9919595986444,
+          "entryPrice": 150.49,
+          "entryMarketDate": "2026-11-27"
+        },
+        "SPCX": {
+          "quantity": 1122.8385358185492,
+          "entryPrice": 133.59,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    },
+    "gpt62sol-work": {
+      "displayName": "GPT-6.2 Sol · Work",
+      "cash": 250000,
+      "positions": {
+        "MSFT": {
+          "quantity": 811.605965303845,
+          "entryPrice": 492.85,
+          "entryMarketDate": "2026-11-27"
+        },
+        "GOOGL": {
+          "quantity": 909.2231597323248,
+          "entryPrice": 274.96,
+          "entryMarketDate": "2026-11-27"
+        },
+        "FIG": {
+          "quantity": 5640.157924421884,
+          "entryPrice": 17.73,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    },
+    "gemma-task": {
+      "displayName": "Gemma-4-26B-A4B-IT",
+      "cash": 150000,
+      "positions": {
+        "NVDA": {
+          "quantity": 1993.4879393979666,
+          "entryPrice": 150.49,
+          "entryMarketDate": "2026-11-27"
+        },
+        "GOOGL": {
+          "quantity": 909.2231597323248,
+          "entryPrice": 274.96,
+          "entryMarketDate": "2026-11-27"
+        },
+        "QQQ": {
+          "quantity": 307.2243813269021,
+          "entryPrice": 650.99,
+          "entryMarketDate": "2026-11-27"
+        },
+        "FIG": {
+          "quantity": 5640.157924421884,
+          "entryPrice": 17.73,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    },
+    "gpt62-task": {
+      "displayName": "GPT-6.2",
+      "cash": 0,
+      "positions": {
+        "SPY": {
+          "quantity": 1373.0228471001756,
+          "entryPrice": 728.32,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    },
+    "neon-chat": {
+      "displayName": "Neon Chat",
+      "cash": 250000,
+      "positions": {
+        "ANT": {
+          "quantity": 2720.940356987375,
+          "entryPrice": 91.88,
+          "entryMarketDate": "2026-11-27"
+        },
+        "SPCX": {
+          "quantity": 1871.3975596975822,
+          "entryPrice": 133.59,
+          "entryMarketDate": "2026-11-27"
+        },
+        "GOOGL": {
+          "quantity": 909.2231597323248,
+          "entryPrice": 274.96,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    },
+    "gpt6sol-chat": {
+      "displayName": "GPT-6 Sol",
+      "cash": 400000,
+      "positions": {
+        "FIG": {
+          "quantity": 33840.9475465313,
+          "entryPrice": 17.73,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    },
+    "hydrogen-task": {
+      "displayName": "Hydrogen",
+      "cash": 250000,
+      "positions": {
+        "QQQ": {
+          "quantity": 614.4487626538042,
+          "entryPrice": 650.99,
+          "entryMarketDate": "2026-11-27"
+        },
+        "NVDA": {
+          "quantity": 1328.9919595986444,
+          "entryPrice": 150.49,
+          "entryMarketDate": "2026-11-27"
+        },
+        "ANT": {
+          "quantity": 1632.564214192425,
+          "entryPrice": 91.88,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    },
+    "pickle": {
+      "displayName": "핔을",
+      "cash": 500000,
+      "positions": {
+        "QQQ": {
+          "quantity": 768.0609533172552,
+          "entryPrice": 650.99,
+          "entryMarketDate": "2026-11-27"
+        }
+      }
+    }
+  }
+}
