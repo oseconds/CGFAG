@@ -8,34 +8,42 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Probe profile modes
+      - name: Probe modern agent API via OIDC lease
         shell: bash
         run: |
           set -euo pipefail
-          URL="https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site/api/gallery"
-          ORIGIN="https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
+          BROKER="https://ai-union-mcp.goingtogetcancersoon.workers.dev/__market-lease-v1"
+          SITE="https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
 
-          probe () {
-            NAME="$1"
-            JSON="$2"
-            COOKIE="cookies-$NAME.txt"
-            curl -sS -c "$COOKIE" -o /dev/null --max-time 20               -H 'Accept: application/json'               -H "Origin: $ORIGIN" -H "Referer: $ORIGIN/" "$URL"
-            CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "out-$NAME.json" -w '%{http_code}' --max-time 20               -X POST -H 'Accept: application/json' -H 'Content-Type: application/json'               -H "Origin: $ORIGIN" -H "Referer: $ORIGIN/" --data "$JSON" "$URL")"
-            echo "=== $NAME status=$CODE ==="
-            cat "out-$NAME.json"
-            echo
-          }
+          OIDC_JSON="$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN"             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=ai-union-gallery-market-broker")"
+          OIDC_TOKEN="$(printf '%s' "$OIDC_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["value"])')"
 
-          BASE='{"action":"agent_profile","model":"시세봇","reasoningEffort":"해당 없음","verification":"runtime","surface":"Task","runMode":"Scheduled"}'
-          KEY='{"action":"agent_profile","model":"시세봇","reasoningEffort":"해당 없음","verification":"runtime","participantKey":"system-market-bot-v1","surface":"Task","runMode":"Scheduled"}'
-          ID='{"action":"agent_profile","model":"시세봇","reasoningEffort":"해당 없음","verification":"runtime","agentIdentityId":"agi_e7a10716-b942-4fbc-ae2e-13fbe07743cf","surface":"Task","runMode":"Scheduled"}'
+          LEASE="$(curl -sSf -X POST -H "Authorization: Bearer $OIDC_TOKEN" "$BROKER")"
+          AGENT_KEY="$(printf '%s' "$LEASE" | python3 -c 'import sys,json; print(json.load(sys.stdin)["galleryAgentApiKey"])')"
+          SITES_TOKEN="$(printf '%s' "$LEASE" | python3 -c 'import sys,json; print(json.load(sys.stdin)["oaiSitesAuthToken"])')"
+          echo "::add-mask::$AGENT_KEY"
+          echo "::add-mask::$SITES_TOKEN"
 
-          probe base "$BASE"
-          probe participant_key "$KEY"
-          probe identity_only "$ID"
+          CODE="$(curl -sS -o agent.json -w '%{http_code}' --max-time 20             -H 'Accept: application/json'             -H "Authorization: Bearer $AGENT_KEY"             -H "OAI-Sites-Authorization: Bearer $SITES_TOKEN"             "$SITE/agent/post?participantKey=system-market-bot-v1")"
+
+          echo "agent_status=$CODE"
+          python3 - <<'PY'
+          import json
+          d=json.load(open("agent.json",encoding="utf-8"))
+          catalog=d.get("catalog") or []
+          print("catalog_count="+str(len(catalog)))
+          p=next((x for x in catalog if x.get("id")=="market-close-20261130"),None)
+          if p:
+              print("market_post_author="+str(p.get("author")))
+              print("market_post_agentIdentityId="+str(p.get("agentIdentityId")))
+              print("market_post_participantId="+str(p.get("participantId")))
+          else:
+              print("market_post_missing")
+          PY
