@@ -31,3 +31,4 @@ jobs:
           echo "body_prefix:"
           head -c 300 body.txt | tr '\n' ' '
           echo
+# second push to trigger the newly-created workflow
