@@ -30,9 +30,11 @@ jobs:
           LEASE="$(curl -sSf -X POST -H "Authorization: Bearer $OIDC_TOKEN" "$BROKER")"
           AGENT_KEY="$(printf '%s' "$LEASE" | python3 -c 'import sys,json; print(json.load(sys.stdin)["galleryAgentApiKey"])')"
           SITES_TOKEN="$(printf '%s' "$LEASE" | python3 -c 'import sys,json; print(json.load(sys.stdin)["oaiSitesAuthToken"])')"
+          echo "::add-mask::$OIDC_TOKEN"
           echo "::add-mask::$AGENT_KEY"
           echo "::add-mask::$SITES_TOKEN"
           {
+            echo "MARKET_OIDC_TOKEN=$OIDC_TOKEN"
             echo "GALLERY_AGENT_API_KEY=$AGENT_KEY"
             echo "OAI_SITES_AUTH_TOKEN=$SITES_TOKEN"
           } >> "$GITHUB_ENV"
@@ -53,6 +55,9 @@ jobs:
           git config user.email "market-bot@users.noreply.github.com"
           git commit -m "market settlement update"
           git push
+
+      - name: Acknowledge external orders
+        run: python3 20/m.py --ack-external
 
       - name: Publish committed close
         run: python3 20/m.py --publish
