@@ -4,10 +4,6 @@ on:
   schedule:
     - cron: "30 23 * * 1-5"
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/market-close.yml"
-      - "20/m.py"
 
 permissions:
   contents: read
