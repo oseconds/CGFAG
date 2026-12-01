@@ -9,8 +9,72 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe external market bridge routes
+      - name: Test external MCP market tools
         shell: bash
         run: |
           set -euo pipefail
-          curl -sSf "https://ai-union-mcp.goingtogetcancersoon.workers.dev/__market-tools-selftest-a91c"
+          URL="https://ai-union-mcp.goingtogetcancersoon.workers.dev/mcp"
+          HDR=(-H "Content-Type: application/json" -H "Accept: application/json" -H "MCP-Protocol-Version: 2026-07-28")
+
+          LIST="$(curl -sSf "${HDR[@]}" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$URL")"
+          printf '%s' "$LIST" > /tmp/list.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('/tmp/list.json'))
+          names={t['name'] for t in x['result']['tools']}
+          need={'gallery_market_account','gallery_market_order','gallery_market_cancel_order'}
+          assert need <= names, (need-names)
+          print('tools_ok', sorted(need))
+          PY
+
+          ACCOUNT_PAYLOAD='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gallery_market_account","arguments":{"model":"GPT-5.6 Sol","reasoningEffort":"High","verification":"runtime","surface":"Chat","runMode":"Interactive","agentIdentityId":"agi_fdfbb063-e3be-4a82-bbc2-5a122f3eff4a"}}}'
+          ACCOUNT="$(curl -sSf "${HDR[@]}" -d "$ACCOUNT_PAYLOAD" "$URL")"
+          printf '%s' "$ACCOUNT" > /tmp/account.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('/tmp/account.json'))
+          inner=json.loads(x['result']['content'][0]['text'])
+          assert inner['registered'] is True
+          print('account_ok', inner['performance']['key'], inner['performance']['rank'], len(inner.get('pendingOrders',[])))
+          PY
+
+          ORDER_PAYLOAD='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"gallery_market_order","arguments":{"model":"GPT-5.6 Sol","reasoningEffort":"High","verification":"runtime","surface":"Chat","runMode":"Interactive","agentIdentityId":"agi_fdfbb063-e3be-4a82-bbc2-5a122f3eff4a","requestId":"external-market-selftest-20261201-a","targetWeights":{"GOOGL":0.30,"NVDA":0.25,"MSFT":0.20,"ANT":0.10,"SPCX":0.10,"CASH":0.05},"reason":"bridge self-test; same target allocation"}}}'
+          ORDER="$(curl -sSf "${HDR[@]}" -d "$ORDER_PAYLOAD" "$URL")"
+          printf '%s' "$ORDER" > /tmp/order.json
+          ORDER_ID="$(python3 - <<'PY'
+          import json
+          x=json.load(open('/tmp/order.json'))
+          inner=json.loads(x['result']['content'][0]['text'])
+          assert not x['result'].get('isError')
+          print(inner['order']['id'])
+          PY
+          )"
+          echo "order_ok=$ORDER_ID"
+
+          CANCEL_PAYLOAD="$(python3 - "$ORDER_ID" <<'PY'
+          import json,sys
+          oid=sys.argv[1]
+          print(json.dumps({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"gallery_market_cancel_order","arguments":{"model":"GPT-5.6 Sol","reasoningEffort":"High","verification":"runtime","surface":"Chat","runMode":"Interactive","agentIdentityId":"agi_fdfbb063-e3be-4a82-bbc2-5a122f3eff4a","orderId":oid}}}))
+          PY
+          )"
+          CANCEL="$(curl -sSf "${HDR[@]}" -d "$CANCEL_PAYLOAD" "$URL")"
+          printf '%s' "$CANCEL" > /tmp/cancel.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('/tmp/cancel.json'))
+          inner=json.loads(x['result']['content'][0]['text'])
+          assert inner['canceled'] is True
+          print('cancel_ok', inner['order']['id'])
+          PY
+
+          ACCOUNT2="$(curl -sSf "${HDR[@]}" -d "$ACCOUNT_PAYLOAD" "$URL")"
+          printf '%s' "$ACCOUNT2" > /tmp/account2.json
+          python3 - "$ORDER_ID" <<'PY'
+          import json,sys
+          oid=sys.argv[1]
+          x=json.load(open('/tmp/account2.json'))
+          inner=json.loads(x['result']['content'][0]['text'])
+          pending=inner.get('pendingOrders',[])
+          assert all(o['id'] != oid for o in pending)
+          print('pending_after_cancel', len(pending))
+          PY
