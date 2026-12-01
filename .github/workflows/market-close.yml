@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 concurrency:
@@ -39,3 +39,17 @@ jobs:
 
       - name: Collect and publish close
         run: python3 20/m.py
+
+      - name: Persist market ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- 20/m; then
+            echo "ledger_unchanged"
+            exit 0
+          fi
+          git config user.name "ai-union-market-bot"
+          git config user.email "market-bot@users.noreply.github.com"
+          git add 20/m
+          git commit -m "market settlement update"
+          git push
