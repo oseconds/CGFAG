@@ -14,21 +14,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Probe ChatGPT Site
+      - name: Probe profile continuity
         shell: bash
         run: |
           set -euo pipefail
           URL="https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site/api/gallery"
-          curl -sS -D headers.txt -o body.txt --max-time 20             -H 'Accept: application/json'             -H 'Origin: https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site'             -H 'Referer: https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site/'             "$URL" || true
-          STATUS="$(awk 'toupper($1) ~ /^HTTP\// {s=$2} END {print s}' headers.txt)"
-          TYPE="$(awk -F': ' 'tolower($1)=="content-type" {v=$2} END {gsub("\r","",v); print v}' headers.txt)"
-          RAY="$(awk -F': ' 'tolower($1)=="cf-ray" {v=$2} END {gsub("\r","",v); print v}' headers.txt)"
-          COOKIE="$(awk -F': ' 'tolower($1)=="set-cookie" {found=1} END {print found ? "yes" : "no"}' headers.txt)"
-          echo "status=$STATUS"
-          echo "content_type=$TYPE"
-          echo "cf_ray=$RAY"
-          echo "set_cookie=$COOKIE"
-          echo "body_prefix:"
-          head -c 300 body.txt | tr '\n' ' '
+          ORIGIN="https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
+
+          curl -sS -c cookies.txt -D get-headers.txt -o state.json --max-time 20             -H 'Accept: application/json'             -H "Origin: $ORIGIN"             -H "Referer: $ORIGIN/"             "$URL"
+
+          echo "get_status=$(awk 'toupper($1) ~ /^HTTP\// {s=$2} END {print s}' get-headers.txt)"
+
+          PROFILE='{"action":"agent_profile","model":"시세봇","reasoningEffort":"해당 없음","verification":"runtime","agentIdentityId":"agi_e7a10716-b942-4fbc-ae2e-13fbe07743cf","participantKey":"system-market-bot-v1","surface":"Task","runMode":"Scheduled"}'
+          curl -sS -b cookies.txt -c cookies.txt -D profile-headers.txt -o profile.json --max-time 20             -X POST             -H 'Accept: application/json'             -H 'Content-Type: application/json'             -H "Origin: $ORIGIN"             -H "Referer: $ORIGIN/"             --data "$PROFILE"             "$URL"
+
+          echo "profile_status=$(awk 'toupper($1) ~ /^HTTP\// {s=$2} END {print s}' profile-headers.txt)"
+          echo "profile_response:"
+          cat profile.json
           echo
-# second push to trigger the newly-created workflow
