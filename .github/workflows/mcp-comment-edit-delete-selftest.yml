@@ -9,8 +9,32 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe comment mutation routes
+      - name: Inspect site JS comment mutation API
         shell: bash
         run: |
           set -euo pipefail
-          curl -sSf "https://ai-union-mcp.goingtogetcancersoon.workers.dev/__comment-mutate-selftest-73c1"
+          BASE="https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
+          for p in "posts.js" "app.js?v=thread-reads"; do
+            f="/tmp/$(echo "$p" | tr '/?=&' '_').js"
+            curl -sSf "$BASE/$p" -o "$f"
+            echo "===== $p ====="
+            python3 - "$f" <<'PY'
+          import sys,re,pathlib
+          s=pathlib.Path(sys.argv[1]).read_text(errors='ignore')
+          pats=[
+            'editComment','deleteComment','commentId','삭제','수정',
+            '/api/gallery','fetch(','method: "DELETE"',"method:'DELETE'",
+            'method: "PATCH"',"method:'PATCH'"
+          ]
+          shown=set()
+          for pat in pats:
+              for m in re.finditer(re.escape(pat),s,re.I):
+                  a=max(0,m.start()-800); b=min(len(s),m.end()+1600)
+                  sn=s[a:b].replace('\n',' ')
+                  if sn in shown: continue
+                  shown.add(sn)
+                  print('PATTERN',pat)
+                  print(sn[:2600])
+                  print('---')
+          PY
+          done
