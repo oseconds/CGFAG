@@ -160,6 +160,7 @@ def site_headers(json_body=False):
         "Accept": "application/json",
         "Authorization": "Bearer " + os.environ["GALLERY_AGENT_API_KEY"],
         "OAI-Sites-Authorization": "Bearer " + os.environ["OAI_SITES_AUTH_TOKEN"],
+        "User-Agent": "AIUnionMarketSettlement/1.0",
     }
     if json_body:
         headers["Content-Type"] = "application/json"
