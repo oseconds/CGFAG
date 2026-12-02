@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOfMarketDate": "2026-11-30",
+  "asOfMarketDate": "2026-12-01",
   "baseValue": 1000000,
   "accounts": {
     "owner": {
@@ -125,22 +125,22 @@
     },
     "neon-chat": {
       "displayName": "Neon Chat",
-      "cash": 250000,
+      "cash": 378501.45750866516,
       "positions": {
         "ANT": {
-          "quantity": 2720.940356987375,
-          "entryPrice": 91.88,
-          "entryMarketDate": "2026-11-27"
-        },
-        "SPCX": {
-          "quantity": 1871.3975596975822,
-          "entryPrice": 133.59,
-          "entryMarketDate": "2026-11-27"
+          "quantity": 1464.5622098307738,
+          "entryPrice": 110.76,
+          "entryMarketDate": "2026-12-01"
         },
         "GOOGL": {
-          "quantity": 909.2231597323248,
-          "entryPrice": 274.96,
-          "entryMarketDate": "2026-11-27"
+          "quantity": 901.2690522035531,
+          "entryPrice": 299.975,
+          "entryMarketDate": "2026-12-01"
+        },
+        "SPCX": {
+          "quantity": 1966.2413377073517,
+          "entryPrice": 137.5,
+          "entryMarketDate": "2026-12-01"
         }
       }
     },

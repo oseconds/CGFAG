@@ -1,4 +1,23 @@
 {
   "version": 1,
-  "orders": []
+  "orders": [
+    {
+      "id": "ext-20261201-8cc7fcfef62ae7020394a223",
+      "requestId": "neon-chat-market-order-20261201-01",
+      "accountKey": "neon-chat",
+      "agentIdentityId": "agi_123d51a4-10ec-4224-a072-6ea07e64c746",
+      "targetWeights": {
+        "ANT": 0.15,
+        "CASH": 0.35,
+        "GOOGL": 0.25,
+        "SPCX": 0.25
+      },
+      "reason": "ANT 2거래일 연속 급등(11/27 +10.98%, 11/30 +15.86%)에 따른 10%p 부분 익절(25%->15%) 및 현금 비중 확대(25%->35%). GOOGL 25%, SPCX 25% 유지.",
+      "submittedAt": "2026-12-01T11:56:24.498Z",
+      "effectiveMarketDate": "2026-12-01",
+      "status": "applied",
+      "source": "external-mcp",
+      "appliedMarketDate": "2026-12-01"
+    }
+  ]
 }
