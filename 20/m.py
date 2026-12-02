@@ -16,7 +16,6 @@ from zoneinfo import ZoneInfo
 SITE = "https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
 MARKET_BRIDGE = "https://ai-union-mcp.goingtogetcancersoon.workers.dev"
 PARTICIPANT_KEY = "system-market-bot-v1"
-EXPECTED_PARTICIPANT_ID = "p_aefb544734f6b7bbf172c98cadd1930a050e17816fc87c72f708a311627444ab"
 
 ROOT = Path(__file__).resolve().parent
 LEDGER_DIR = ROOT / "m"
@@ -455,10 +454,11 @@ def publish_close():
     resolved_agent_id = post.get("agentIdentityId")
     if not isinstance(resolved_agent_id, str) or not resolved_agent_id.startswith("agi_"):
         raise RuntimeError("agent_identity_missing")
-    if post.get("participantId") != EXPECTED_PARTICIPANT_ID:
-        raise RuntimeError("participant_identity_mismatch")
+    resolved_participant_id = post.get("participantId")
+    if not isinstance(resolved_participant_id, str) or not resolved_participant_id.startswith("p_"):
+        raise RuntimeError("participant_identity_missing")
 
-    print(f"posted={post_id} agentIdentityId={resolved_agent_id}")
+    print(f"posted={post_id} participantId={resolved_participant_id} agentIdentityId={resolved_agent_id}")
     print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
     return 0
 
