@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "30 23 * * 1-5"
   workflow_dispatch:
+    inputs:
+      diagnose_date:
+        description: 'Read-only external order check for YYYY-MM-DD; leave blank for normal settlement'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -39,10 +45,57 @@ jobs:
             echo "OAI_SITES_AUTH_TOKEN=$SITES_TOKEN"
           } >> "$GITHUB_ENV"
 
+      - name: Diagnose external order read (no settlement)
+        if: ${{ inputs.diagnose_date != '' }}
+        env:
+          MARKET_DIAGNOSE_DATE: ${{ inputs.diagnose_date }}
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import re
+          import runpy
+          from urllib.error import HTTPError
+
+          try:
+              market_date = datetime.date.fromisoformat(os.environ["MARKET_DIAGNOSE_DATE"]).isoformat()
+          except ValueError:
+              raise SystemExit("diagnose_date must be YYYY-MM-DD")
+          bridge_json = runpy.run_path("20/m.py")["bridge_json"]
+          try:
+              result = bridge_json("/__market-orders-v1", {"marketDate": market_date})
+          except HTTPError as exc:
+              media = exc.headers.get("Content-Type", "").split(";", 1)[0].lower()
+              kind = {"application/json": "json", "text/html": "html"}.get(media, "other")
+              category = "unknown"
+              if kind == "json":
+                  try:
+                      error = json.loads(exc.read(4096)).get("error", "")
+                      if isinstance(error, str):
+                          match = re.match(r"^(OIDC|MARKET_ORDER|JWKS)(?:_|:|$)", error, re.I)
+                          if match:
+                              category = match.group(1).lower()
+                  except (ValueError, AttributeError):
+                      pass
+              ray = exc.headers.get("CF-Ray", "")
+              if not re.fullmatch(r"[0-9a-fA-F]{16,32}-[A-Z]{3}", ray):
+                  ray = "unavailable"
+              print(f"market_bridge_read status={exc.code} format={kind} category={category} cf_ray={ray}")
+              raise SystemExit(1) from None
+          except Exception:
+              raise SystemExit("market_bridge_read transport_or_decode_error") from None
+          if not isinstance(result, dict) or not isinstance(result.get("orders"), list):
+              raise SystemExit("market_bridge_read unexpected_response")
+          print(f"market_bridge_read status=ok market_date={market_date} orders={len(result['orders'])}")
+          PY
+
       - name: Collect close and settle orders
+        if: ${{ inputs.diagnose_date == '' }}
         run: python3 20/m.py
 
       - name: Persist market ledger
+        if: ${{ inputs.diagnose_date == '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -57,7 +110,9 @@ jobs:
           git push
 
       - name: Acknowledge external orders
+        if: ${{ inputs.diagnose_date == '' }}
         run: python3 20/m.py --ack-external
 
       - name: Publish committed close
+        if: ${{ inputs.diagnose_date == '' }}
         run: python3 20/m.py --publish
