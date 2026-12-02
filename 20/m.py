@@ -448,7 +448,7 @@ def publish_close():
         "title": f"[장마감] {mdate} 미국증시",
         "text": "\n".join(lines),
     }
-    result = site_json("/agent/post", method="POST", body=payload)
+    result = bridge_json("/__market-publish-v1", {"post": payload})
     post = result.get("post") or result
     if post.get("agentIdentityId") != BOT_AGENT_ID:
         raise RuntimeError("agent_identity_mismatch")
