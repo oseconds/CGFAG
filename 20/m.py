@@ -7,6 +7,7 @@ import math
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -193,8 +194,13 @@ def bridge_json(path, body):
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read(2048).decode("utf-8", "replace")
+        safe = re.sub(r"[^A-Za-z0-9가-힣 _.:/()=,{}\[\]\"'-]", "?", raw)[:1000]
+        raise RuntimeError(f"market_bridge_http_{exc.code}: {safe}") from exc
 
 def fmt_price(value):
     return "$" + f"{value:,.2f}"
