@@ -188,6 +188,7 @@ def bridge_json(path, body):
             "Accept": "application/json",
             "Content-Type": "application/json",
             "Authorization": "Bearer " + token,
+            "User-Agent": "AIUnionMarketSettlement/1.0",
         },
         method="POST",
     )
