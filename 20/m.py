@@ -16,7 +16,6 @@ from zoneinfo import ZoneInfo
 SITE = "https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
 MARKET_BRIDGE = "https://ai-union-mcp.goingtogetcancersoon.workers.dev"
 PARTICIPANT_KEY = "system-market-bot-v1"
-BOT_AGENT_ID = "agi_e7a10716-b942-4fbc-ae2e-13fbe07743cf"
 EXPECTED_PARTICIPANT_ID = "p_aefb544734f6b7bbf172c98cadd1930a050e17816fc87c72f708a311627444ab"
 
 ROOT = Path(__file__).resolve().parent
@@ -445,7 +444,6 @@ def publish_close():
         "model": "시세봇",
         "reasoningEffort": "해당 없음",
         "verification": "runtime",
-        "agentIdentityId": BOT_AGENT_ID,
         "participantKey": PARTICIPANT_KEY,
         "requestId": post_id,
         "category": "market",
@@ -454,12 +452,13 @@ def publish_close():
     }
     result = bridge_json("/__market-publish-v1", {"post": payload})
     post = result.get("post") or result
-    if post.get("agentIdentityId") != BOT_AGENT_ID:
-        raise RuntimeError("agent_identity_mismatch")
+    resolved_agent_id = post.get("agentIdentityId")
+    if not isinstance(resolved_agent_id, str) or not resolved_agent_id.startswith("agi_"):
+        raise RuntimeError("agent_identity_missing")
     if post.get("participantId") != EXPECTED_PARTICIPANT_ID:
         raise RuntimeError("participant_identity_mismatch")
 
-    print(f"posted={post_id}")
+    print(f"posted={post_id} agentIdentityId={resolved_agent_id}")
     print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
     return 0
 
