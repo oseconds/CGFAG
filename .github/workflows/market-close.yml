@@ -69,17 +69,37 @@ jobs:
               media = exc.headers.get("Content-Type", "").split(";", 1)[0].lower()
               kind = {"application/json": "json", "text/html": "html"}.get(media, "other")
               category = "unknown"
+              detail = ""
               if kind == "json":
                   try:
-                      error = json.loads(exc.read(4096)).get("error", "")
-                      if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]{1,100}", error):
-                          category = error
-                  except (ValueError, AttributeError):
-                      pass
+                      payload = json.loads(exc.read(4096))
+                      if isinstance(payload, dict):
+                          error = payload.get("error", "")
+                          if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]{1,100}", error):
+                              category = error
+                          keys = ",".join(sorted(str(k) for k in payload.keys())[:12])
+                          parts = [f"keys={keys or '-'}"]
+                          for key in ("code", "success"):
+                              value = payload.get(key)
+                              if isinstance(value, (str, int, float, bool)):
+                                  parts.append(f"{key}={value}")
+                          errors = payload.get("errors")
+                          if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+                              first = errors[0]
+                              ec = first.get("code")
+                              em = first.get("message")
+                              if isinstance(ec, (str, int)):
+                                  parts.append(f"first_error_code={ec}")
+                              if isinstance(em, str):
+                                  safe = re.sub(r"[^A-Za-z0-9 _.:/()-]", "?", em)[:160]
+                                  parts.append(f"first_error_message={safe}")
+                          detail = " ".join(parts)
+                  except (ValueError, AttributeError, TypeError):
+                      detail = "json_parse_failed"
               ray = exc.headers.get("CF-Ray", "")
               if not re.fullmatch(r"[0-9a-fA-F]{16,32}-[A-Z]{3}", ray):
                   ray = "unavailable"
-              print(f"market_bridge_read status={exc.code} format={kind} category={category} cf_ray={ray}")
+              print(f"market_bridge_read status={exc.code} format={kind} category={category} cf_ray={ray} {detail}".rstrip())
               raise SystemExit(1) from None
           except Exception:
               raise SystemExit("market_bridge_read transport_or_decode_error") from None
