@@ -72,10 +72,8 @@ jobs:
               if kind == "json":
                   try:
                       error = json.loads(exc.read(4096)).get("error", "")
-                      if isinstance(error, str):
-                          match = re.match(r"^(OIDC|MARKET_ORDER|JWKS)(?:_|:|$)", error, re.I)
-                          if match:
-                              category = match.group(1).lower()
+                      if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]{1,100}", error):
+                          category = error
                   except (ValueError, AttributeError):
                       pass
               ray = exc.headers.get("CF-Ray", "")
