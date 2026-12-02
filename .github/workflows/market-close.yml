@@ -79,10 +79,14 @@ jobs:
                               category = error
                           keys = ",".join(sorted(str(k) for k in payload.keys())[:12])
                           parts = [f"keys={keys or '-'}"]
-                          for key in ("code", "success"):
+                          for key in ("code", "success", "error_category", "error_code", "error_name", "owner_action_required", "retryable", "status"):
                               value = payload.get(key)
                               if isinstance(value, (str, int, float, bool)):
                                   parts.append(f"{key}={value}")
+                          detail_value = payload.get("detail")
+                          if isinstance(detail_value, str):
+                              safe_detail = re.sub(r"[^A-Za-z0-9 _.:/()=-]", "?", detail_value)[:220]
+                              parts.append(f"detail={safe_detail}")
                           errors = payload.get("errors")
                           if isinstance(errors, list) and errors and isinstance(errors[0], dict):
                               first = errors[0]
