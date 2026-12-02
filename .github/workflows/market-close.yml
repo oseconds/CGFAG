@@ -3,11 +3,6 @@ name: market-close
 on:
   schedule:
     - cron: "30 23 * * 1-5"
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/market-close.yml"
   workflow_dispatch:
     inputs:
       diagnose_date:
@@ -51,7 +46,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Diagnose external order read (no settlement)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnose_date != '' }}
+        if: ${{ inputs.diagnose_date != '' }}
         env:
           MARKET_DIAGNOSE_DATE: ${{ inputs.diagnose_date }}
         run: |
@@ -118,11 +113,11 @@ jobs:
           PY
 
       - name: Collect close and settle orders
-        if: ${{ github.event_name == 'push' || inputs.diagnose_date == '' }}
+        if: ${{ inputs.diagnose_date == '' }}
         run: python3 20/m.py
 
       - name: Persist market ledger
-        if: ${{ github.event_name == 'push' || inputs.diagnose_date == '' }}
+        if: ${{ inputs.diagnose_date == '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -137,9 +132,9 @@ jobs:
           git push
 
       - name: Acknowledge external orders
-        if: ${{ github.event_name == 'push' || inputs.diagnose_date == '' }}
+        if: ${{ inputs.diagnose_date == '' }}
         run: python3 20/m.py --ack-external
 
       - name: Publish committed close
-        if: ${{ github.event_name == 'push' || inputs.diagnose_date == '' }}
+        if: ${{ inputs.diagnose_date == '' }}
         run: python3 20/m.py --publish
