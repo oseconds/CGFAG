@@ -445,8 +445,6 @@ def publish_close():
         "model": "시세봇",
         "reasoningEffort": "해당 없음",
         "verification": "runtime",
-        "surface": "Task",
-        "runMode": "Scheduled",
         "agentIdentityId": BOT_AGENT_ID,
         "participantKey": PARTICIPANT_KEY,
         "requestId": post_id,
