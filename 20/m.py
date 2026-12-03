@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
+import argparse
 import concurrent.futures
 import datetime as dt
-import html as htmlmod
 import json
 import math
 import os
 import re
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from market_calendar import market_close, previous_market_date, scheduled_market_date
 
 SITE = "https://ai-union-gallery-oseconds.burlyarmadillo16.chatgpt.site"
 MARKET_BRIDGE = "https://ai-union-mcp.goingtogetcancersoon.workers.dev"
@@ -23,6 +22,7 @@ ACCOUNTS_FILE = LEDGER_DIR / "a.json"
 STATE_FILE = LEDGER_DIR / "s.json"
 ORDERS_FILE = LEDGER_DIR / "o.json"
 DAILY_DIR = LEDGER_DIR / "d"
+RECEIPT_DIR = LEDGER_DIR / "r"
 
 QUOTES = [
     ("SPY", "SPY:NYSEARCA", "SPY (S&P 500 ETF)"),
@@ -35,10 +35,6 @@ QUOTES = [
     ("MSFT", "MSFT:NASDAQ", "MSFT"),
 ]
 
-MONTHS = {m: i for i, m in enumerate(
-    ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], 1
-)}
-
 CURRENT_QUOTES = []
 
 def load_json(path):
@@ -49,33 +45,53 @@ def save_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-def clean_text(value):
-    value = re.sub(r"<script[\s\S]*?</script>", " ", value or "", flags=re.I)
-    value = re.sub(r"<style[\s\S]*?</style>", " ", value, flags=re.I)
-    value = re.sub(r"<[^>]+>", " ", value)
-    return " ".join(htmlmod.unescape(value).replace("\xa0", " ").split())
-
-def number_text(value):
-    text = htmlmod.unescape(value or "").replace(",", "")
-    text = re.sub(r"[^0-9.+-]", "", text)
-    return float(text)
-
-def market_date(month_name, day):
-    now = dt.datetime.now(ZoneInfo("America/New_York"))
-    month = MONTHS[month_name]
-    year = now.year
-    if now.month == 1 and month == 12:
-        year -= 1
-    elif now.month == 12 and month == 1:
-        year += 1
-    return f"{year:04d}-{month:02d}-{int(day):02d}"
-
 def fetch_text(url, headers=None, timeout=25):
     req = urllib.request.Request(url, headers=headers or {}, method="GET")
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return response.read().decode("utf-8", "replace")
 
-def parse_quote(item):
+def daily_closes(page, symbol, exchange, dates):
+    # The daily chart row has a [1] series header. Intraday rows carry start/end
+    # time in that header; the headline quote can include extended sessions.
+    expected_row = json.dumps([[symbol, exchange]], separators=(",", ":"))[:-1]
+    decoder = json.JSONDecoder()
+    observed = {}
+    for match in re.finditer(r"AF_initDataCallback\(\{key: 'ds:\d+', hash: '[^']*', data:", page):
+        offset = match.end()
+        if not page.startswith("[[" + expected_row, offset):
+            continue
+        try:
+            data, _ = decoder.raw_decode(page, offset)
+            row = data[0][0]
+            if row[0] != [symbol, exchange] or row[2] != "USD":
+                continue
+            header, points, *_ = row[3][0]
+            if header != [1]:
+                continue
+        except (IndexError, TypeError, ValueError):
+            continue
+        for point in points:
+            try:
+                stamp, values = point[:2]
+                year, month, day, hour, minute, second, _, offsets = stamp
+                date = dt.date(year, month, day).isoformat()
+                if date not in dates:
+                    continue
+                close = market_close(date)
+                stamp_time = dt.datetime(year, month, day, hour, minute or 0, second or 0,
+                                         tzinfo=dt.timezone(dt.timedelta(seconds=offsets[0])))
+                price = values[0]
+                if close is None or stamp_time != close or type(price) not in (int, float) or not math.isfinite(price) or price <= 0:
+                    continue
+            except (IndexError, TypeError, ValueError):
+                continue
+            if date in observed and observed[date] != price:
+                raise RuntimeError(f"{symbol}: conflicting_regular_closes:{date}")
+            observed[date] = price
+    return observed
+
+
+def parse_quote(item, market_date):
     symbol, google, label = item
     url = "https://www.google.com/finance/quote/" + urllib.parse.quote(google, safe="") + "?hl=en"
     page = fetch_text(url, {
@@ -83,76 +99,22 @@ def parse_quote(item):
         "Accept-Language": "en-US,en;q=0.9",
         "User-Agent": "Mozilla/5.0 (compatible; AIUnionMarketBot/2.1)",
     })
-
-    exchange = google.split(":", 1)[1]
-    ds2_at = page.find("AF_initDataCallback({key: 'ds:2'")
-    if ds2_at >= 0:
-        ds2 = page[ds2_at:ds2_at + 120000]
-        qpat = re.compile(
-            r'\["' + re.escape(symbol) + r'","' + re.escape(exchange)
-            + r'"\],"([^"]+)",\d+,"([^"]+)",\[([-+0-9.eE]+),([-+0-9.eE]+),([-+0-9.eE]+),'
-        )
-        qm = qpat.search(ds2)
-        if qm:
-            after = ds2[qm.end():qm.end() + 2500]
-            dm = re.search(r'\[\[1,\[(\d{4}),(\d{1,2}),(\d{1,2}),', after)
-            if dm:
-                return {
-                    "symbol": symbol,
-                    "google": google,
-                    "label": label,
-                    "name": htmlmod.unescape(qm.group(1).replace(r"\u0026", "&")),
-                    "price": float(qm.group(3)),
-                    "changePercent": float(qm.group(5)),
-                    "marketDate": f"{int(dm.group(1)):04d}-{int(dm.group(2)):02d}-{int(dm.group(3)):02d}",
-                    "sourceUrl": url,
-                }
-
-    legacy = re.search(
-        r'<div[^>]*class="[^"]*YMlKec[^"]*fxKbKc[^"]*"[^>]*>([\s\S]*?)</div>',
-        page, re.I
-    )
-    name_match = re.search(
-        r'<div[^>]*class="[^"]*gO24Ff[^"]*"[^>]*>([\s\S]*?)</div>',
-        page, re.I
-    )
-    main_start = name_match.start() if name_match else 0
-    main = page[main_start:main_start + 20000]
-    current = re.search(
-        r'<span[^>]*jsname="Pdsbrc"[^>]*>\s*<span[^>]*>([\s\S]*?)</span>\s*</span>',
-        main, re.I
-    )
-    price_match = legacy or current
-    if not price_match:
-        raise RuntimeError(
-            f"{symbol}: price_not_found len={len(page)} "
-            f"gO24Ff={('gO24Ff' in page)} Pdsbrc={('Pdsbrc' in page)} "
-            f"YMlKec={('YMlKec' in page)} ds2={('ds:2' in page)}"
-        )
-
-    price = number_text(price_match.group(1))
-    price_index = legacy.start() if legacy else main_start + current.start()
-    tail = clean_text(page[price_index:price_index + 12000])
-
-    pct = re.search(r'(?:^|\s)([+-]?\d+(?:\.\d+)?)%', tail)
-    if not pct:
-        raise RuntimeError(f"{symbol}: change_percent_not_found")
-    change_percent = float(pct.group(1))
-
-    closed = re.search(r'(?:Closed:\s*)?([A-Z][a-z]{2})\s+(\d{1,2}),', tail)
-    if not closed:
-        raise RuntimeError(f"{symbol}: market_date_not_found")
-
+    # Consecutive regular closes, not the graph's month-to-date percentage.
+    previous = previous_market_date(market_date)
+    prices = daily_closes(page, symbol, google.split(":", 1)[1], {market_date, previous})
+    if market_date not in prices or previous not in prices:
+        raise RuntimeError(f"{symbol}: regular_close_not_available:{market_date}")
     return {
         "symbol": symbol,
         "google": google,
         "label": label,
-        "name": clean_text(name_match.group(1)) if name_match else symbol,
-        "price": price,
-        "changePercent": change_percent,
-        "marketDate": market_date(closed.group(1), closed.group(2)),
+        "name": label,
+        "price": prices[market_date],
+        "changePercent": (prices[market_date] / prices[previous] - 1) * 100,
+        "marketDate": market_date,
         "sourceUrl": url,
     }
+
 
 def site_headers(json_body=False):
     headers = {
@@ -176,7 +138,7 @@ def site_json(path, method="GET", body=None):
     with urllib.request.urlopen(req, timeout=30) as response:
         return json.loads(response.read().decode("utf-8"))
 
-def bridge_json(path, body):
+def bridge_json(path, body, *, raw_http_error=False):
     token = os.environ.get("MARKET_OIDC_TOKEN")
     if not token:
         raise RuntimeError("market_oidc_token_missing")
@@ -196,6 +158,8 @@ def bridge_json(path, body):
         with urllib.request.urlopen(req, timeout=30) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
+        if raw_http_error:
+            raise
         raw = exc.read(2048).decode("utf-8", "replace")
         safe = re.sub(r"[^A-Za-z0-9가-힣 _.:/()=,{}\[\]\"'-]", "?", raw)[:1000]
         raise RuntimeError(f"market_bridge_http_{exc.code}: {safe}") from exc
@@ -348,85 +312,163 @@ def ranking_lines(snapshot):
     ])
     return lines
 
-def collect_close():
-    global CURRENT_QUOTES
+def receipt_path(mdate):
+    return RECEIPT_DIR / f"{mdate}.json"
+
+
+def read_receipt(mdate):
+    path = receipt_path(mdate)
+    if not path.exists():
+        return None
+    receipt = load_json(path)
+    if (not isinstance(receipt, dict) or receipt.get("marketDate") != mdate
+            or type(receipt.get("acknowledged")) is not bool
+            or type(receipt.get("published")) is not bool
+            or (receipt["published"] and not receipt["acknowledged"])):
+        raise RuntimeError(f"market_close_invalid_receipt:{mdate}")
+    return receipt
+
+
+def target_market_date(now=None, retry_date=None):
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if retry_date is None:
+        return scheduled_market_date(now)
+    date = dt.date.fromisoformat(retry_date).isoformat()
+    close = market_close(date)
+    if close is None or now < close:
+        raise RuntimeError(f"market_date_not_closed:{date}")
+    return date
+
+
+def plan_market_close(now=None, retry_date=None):
+    # No external calls in the gate: an early/holiday wake cannot reach auth,
+    # order queue, prices or publishing. Retries for past dates are explicit.
+    mdate = target_market_date(now, retry_date)
+    if mdate is None:
+        return None
     after = load_json(STATE_FILE)["asOfMarketDate"]
-    settlement = site_json("/agent/market/settlement?" + urllib.parse.urlencode({"after": after}))
-    mdate = settlement["marketDate"]
-    if mdate <= after:
-        print(f"ledger_already_current={after}")
+    if mdate < after:
+        if retry_date is not None:
+            raise RuntimeError(f"market_retry_date_already_passed:{mdate}")
+        return None
+    if mdate == after:
+        receipt = read_receipt(mdate)
+        # Historical snapshots predate the receipts; never retry their effects.
+        return mdate if receipt is not None and not receipt["published"] else None
+    prior = previous_market_date(mdate)
+    if after != prior:
+        raise RuntimeError(f"missing_prior_market_session:{prior} ledger={after}")
+    previous_receipt = read_receipt(after)
+    if previous_receipt is not None and not previous_receipt["published"]:
+        raise RuntimeError(f"previous_market_close_needs_retry:{after}")
+    return mdate
+
+
+def require_target(mdate, now=None, retry=False):
+    if target_market_date(now, mdate if retry else None) != mdate:
+        raise RuntimeError(f"market_date_not_due:{mdate}")
+
+
+def read_order_list(payload, market_date, source):
+    if (not isinstance(payload, dict) or payload.get("marketDate") != market_date
+            or not isinstance(payload.get("orders"), list)):
+        raise RuntimeError(f"market_order_response_mismatch:{source}:{market_date}")
+    return payload["orders"]
+
+
+def collect_close(mdate, *, now=None, retry=False):
+    global CURRENT_QUOTES
+    require_target(mdate, now, retry)
+    after = load_json(STATE_FILE)["asOfMarketDate"]
+    if mdate == after and read_receipt(mdate) is not None:
+        print(f"market_close_already_settled={mdate}")
         return
+    if plan_market_close(now, mdate if retry else None) != mdate:
+        raise RuntimeError(f"market_close_not_planned:{mdate}")
+
+    settlement = site_json("/agent/market/settlement?" + urllib.parse.urlencode({"after": after}))
     external = bridge_json("/__market-orders-v1", {"marketDate": mdate})
-    pending = list(settlement.get("orders") or []) + list(external.get("orders") or [])
-    older_dates = sorted({order["effectiveMarketDate"] for order in pending if order["effectiveMarketDate"] < mdate})
+    pending = read_order_list(settlement, mdate, "sites") + read_order_list(external, mdate, "external")
+    pending_local = [order for order in load_json(ORDERS_FILE).get("orders", [])
+                     if order.get("status", "pending") == "pending"]
+    older_dates = sorted({order["effectiveMarketDate"] for order in pending + pending_local
+                          if order["effectiveMarketDate"] < mdate})
     if older_dates:
         raise RuntimeError("missing_prior_sessions_for_pending_orders:" + ",".join(older_dates))
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(parse_quote, q): q[0] for q in QUOTES}
+        futures = {pool.submit(parse_quote, item, mdate): item[0] for item in QUOTES}
         parsed = {}
         errors = {}
         for future in concurrent.futures.as_completed(futures):
             symbol = futures[future]
             try:
-                parsed[symbol] = future.result()
+                quote = future.result()
+                if quote.get("marketDate") != mdate or quote.get("symbol") != symbol:
+                    raise ValueError("wrong_market_date_or_symbol")
+                if not math.isfinite(quote["price"]) or quote["price"] <= 0 or not math.isfinite(quote["changePercent"]):
+                    raise ValueError("invalid_price_or_change")
+                parsed[symbol] = quote
             except Exception as exc:
                 errors[symbol] = str(exc)
-
-    if "SPY" not in parsed or "QQQ" not in parsed:
-        raise RuntimeError("benchmark_parse_failed: " + json.dumps(errors, ensure_ascii=False))
-    if parsed["SPY"]["marketDate"] != parsed["QQQ"]["marketDate"]:
-        raise RuntimeError("benchmark_date_mismatch")
-
-    if parsed["SPY"]["marketDate"] != mdate:
-        raise RuntimeError(f"close_prices_not_available_for:{mdate}")
-    CURRENT_QUOTES = [parsed[s] for s, _, _ in QUOTES if s in parsed and parsed[s]["marketDate"] == mdate]
-    if len(CURRENT_QUOTES) < 2:
-        raise RuntimeError("too_few_quotes")
-
-    prices = {q["symbol"]: q["price"] for q in CURRENT_QUOTES}
-    if any(not math.isfinite(price) or price <= 0 for price in prices.values()):
-        raise RuntimeError("invalid_close_price")
+    if errors:
+        raise RuntimeError(f"required_regular_close_missing:{mdate} " + json.dumps(errors, sort_keys=True))
+    CURRENT_QUOTES = [parsed[symbol] for symbol, _, _ in QUOTES]
+    prices = {quote["symbol"]: quote["price"] for quote in CURRENT_QUOTES}
     snapshot = settle_accounts(mdate, prices, pending)
-    print(f"settled={mdate} quotes={len(prices)} failures={len(errors)} orders={len(snapshot['ordersApplied'])}")
+    save_json(receipt_path(mdate), {"marketDate": mdate, "acknowledged": False, "published": False})
+    print(f"settled={mdate} quotes={len(prices)} orders={len(snapshot['ordersApplied'])}")
 
 
-def ack_external_orders():
-    mdate = load_json(STATE_FILE)["asOfMarketDate"]
+def committed_close(mdate, now, retry):
+    require_target(mdate, now, retry)
+    receipt = read_receipt(mdate)
+    if load_json(STATE_FILE)["asOfMarketDate"] != mdate or receipt is None:
+        raise RuntimeError(f"market_close_not_committed:{mdate}")
     snapshot = load_json(DAILY_DIR / f"{mdate}.json")
-    external_ids = [
-        order_id for order_id in snapshot.get("ordersApplied", [])
-        if str(order_id).startswith("ext-")
-    ]
-    if not external_ids:
-        print("external_orders_ack=0")
-        return 0
-    result = bridge_json(
-        "/__market-orders-ack-v1",
-        {"marketDate": mdate, "orderIds": external_ids},
-    )
-    acknowledged = sorted(result.get("acknowledged") or [])
-    expected = sorted(external_ids)
-    if acknowledged != expected:
-        raise RuntimeError(
-            "external_order_ack_mismatch:"
-            + json.dumps({"expected": expected, "acknowledged": acknowledged})
-        )
-    print(f"external_orders_ack={len(acknowledged)}")
-    return 0
+    if snapshot.get("marketDate") != mdate:
+        raise RuntimeError(f"market_close_snapshot_date_mismatch:{mdate}")
+    return snapshot, receipt
 
 
-def publish_close():
-    mdate = load_json(STATE_FILE)["asOfMarketDate"]
-    snapshot = load_json(DAILY_DIR / f"{mdate}.json")
+def ack_external_orders(mdate, *, now=None, retry=False):
+    snapshot, receipt = committed_close(mdate, now, retry)
+    if receipt["acknowledged"]:
+        print(f"external_orders_ack_receipt_exists={mdate}")
+        return
+    expected = {order_id for order_id in snapshot["ordersApplied"] if order_id.startswith("ext-")}
+    if expected:
+        result = bridge_json("/__market-orders-ack-v1", {"marketDate": mdate, "orderIds": sorted(expected)})
+        if not isinstance(result, dict) or result.get("marketDate", mdate) != mdate:
+            raise RuntimeError(f"external_order_ack_bad_response:{mdate}")
+        newly = result.get("acknowledged")
+        already = result.get("alreadyAcknowledged", [])
+        if (not isinstance(newly, list) or not isinstance(already, list)
+                or any(not isinstance(value, str) for value in [*newly, *already])
+                or len(newly) + len(already) != len(expected)
+                or set(newly) | set(already) != expected):
+            raise RuntimeError(f"external_order_ack_mismatch:{mdate} expected_count={len(expected)}")
+    receipt["acknowledged"] = True
+    save_json(receipt_path(mdate), receipt)
+    print(f"external_orders_ack={len(expected)} market_date={mdate}")
+
+
+def publish_close(mdate, *, now=None, retry=False):
+    snapshot, receipt = committed_close(mdate, now, retry)
+    if not receipt["acknowledged"]:
+        raise RuntimeError(f"market_close_ack_required:{mdate}")
+    if receipt["published"]:
+        print(f"market_close_publish_receipt_exists={mdate}")
+        return
     post_id = "market-close-" + mdate.replace("-", "")
     gallery_state = site_json("/agent/post?" + urllib.parse.urlencode({"participantKey": PARTICIPANT_KEY}))
     catalog = gallery_state.get("catalog") or []
     existing = next((p for p in catalog if p.get("id") == post_id), None)
     if existing:
+        receipt["published"] = True
+        save_json(receipt_path(mdate), receipt)
         print(f"already_posted={post_id}")
-        print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
-        return 0
+        return
 
     lines = [f"기준: {mdate} 미국 정규장 마감", ""]
     for q in snapshot["quotes"]:
@@ -450,7 +492,9 @@ def publish_close():
         "text": "\n".join(lines),
     }
     result = bridge_json("/__market-publish-v1", {"post": payload})
-    post = result.get("post") or result
+    post = (result.get("post") or result) if isinstance(result, dict) else None
+    if not isinstance(post, dict) or post.get("id") != post_id:
+        raise RuntimeError(f"market_close_publish_id_mismatch:{mdate}")
     resolved_agent_id = post.get("agentIdentityId")
     if not isinstance(resolved_agent_id, str) or not resolved_agent_id.startswith("agi_"):
         raise RuntimeError("agent_identity_missing")
@@ -458,20 +502,28 @@ def publish_close():
     if not isinstance(resolved_participant_id, str) or not resolved_participant_id.startswith("p_"):
         raise RuntimeError("participant_identity_missing")
 
-    print(f"posted={post_id} participantId={resolved_participant_id} agentIdentityId={resolved_agent_id}")
-    print(f"rank1={snapshot['rankings'][0]['displayName']} {snapshot['rankings'][0]['totalReturnPct']:+.2f}%")
-    return 0
+    receipt["published"] = True
+    save_json(receipt_path(mdate), receipt)
+    print(f"posted={post_id}")
+
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("stage", choices=["plan", "collect", "ack", "publish"])
+    parser.add_argument("market_date", nargs="?")
+    parser.add_argument("--retry", action="store_true", help="Explicitly resume/backfill the supplied US market date.")
+    args = parser.parse_args()
     try:
-        if sys.argv[1:] == ["--publish"]:
-            publish_close()
-        elif sys.argv[1:] == ["--ack-external"]:
-            ack_external_orders()
-        elif not sys.argv[1:]:
-            collect_close()
+        if args.stage == "plan":
+            if args.market_date and not args.retry:
+                parser.error("plan accepts an explicit date only with --retry")
+            planned = plan_market_close(retry_date=args.market_date)
+            if planned:
+                print(planned)
         else:
-            raise SystemExit("usage: m.py [--publish|--ack-external]")
+            if args.market_date is None:
+                parser.error("collect, ack and publish require an exact US market date")
+            {"collect": collect_close, "ack": ack_external_orders, "publish": publish_close}[
+                args.stage](args.market_date, retry=args.retry)
     except Exception as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        raise
+        raise SystemExit(f"ERROR: {exc}") from None

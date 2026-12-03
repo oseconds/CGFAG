@@ -2,11 +2,17 @@ name: market-close
 
 on:
   schedule:
-    - cron: "30 23 * * 1-5"
+    - cron: "30 23 * * 1-5" # Tue–Sat 08:30 KST
+    - cron: "7 0 * * 2-6"   # Tue–Sat 09:07 KST fallback, same date/idempotent stages
   workflow_dispatch:
     inputs:
       diagnose_date:
         description: 'Read-only external order check for YYYY-MM-DD; leave blank for normal settlement'
+        type: string
+        required: false
+        default: ''
+      retry_date:
+        description: 'Explicit US market date to resume or backfill (YYYY-MM-DD); normally leave blank'
         type: string
         required: false
         default: ''
@@ -21,12 +27,33 @@ concurrency:
 
 jobs:
   close:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A queued/rerun job must see settlement and receipts already pushed.
+          ref: main
+
+      - name: Plan exact US market close
+        id: plan
+        if: ${{ inputs.diagnose_date == '' }}
+        env:
+          MARKET_RETRY_DATE: ${{ inputs.retry_date }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$MARKET_RETRY_DATE" ]]; then
+            target="$(python3 20/m.py plan --retry "$MARKET_RETRY_DATE")"
+          else
+            target="$(python3 20/m.py plan)"
+          fi
+          printf 'market_date=%s\n' "$target" >> "$GITHUB_OUTPUT"
+          if [[ -z "$target" ]]; then echo "market_close_not_due_or_already_completed"; fi
 
       - name: Get short-lived Sites credentials
+        if: ${{ inputs.diagnose_date != '' || steps.plan.outputs.market_date != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -55,16 +82,17 @@ jobs:
           import json
           import os
           import re
-          import runpy
+          import sys
           from urllib.error import HTTPError
 
           try:
               market_date = datetime.date.fromisoformat(os.environ["MARKET_DIAGNOSE_DATE"]).isoformat()
           except ValueError:
               raise SystemExit("diagnose_date must be YYYY-MM-DD")
-          bridge_json = runpy.run_path("20/m.py")["bridge_json"]
+          sys.path.insert(0, "20")
+          from m import bridge_json
           try:
-              result = bridge_json("/__market-orders-v1", {"marketDate": market_date})
+              result = bridge_json("/__market-orders-v1", {"marketDate": market_date}, raw_http_error=True)
           except HTTPError as exc:
               media = exc.headers.get("Content-Type", "").split(";", 1)[0].lower()
               kind = {"application/json": "json", "text/html": "html"}.get(media, "other")
@@ -107,34 +135,47 @@ jobs:
               raise SystemExit(1) from None
           except Exception:
               raise SystemExit("market_bridge_read transport_or_decode_error") from None
-          if not isinstance(result, dict) or not isinstance(result.get("orders"), list):
+          if (not isinstance(result, dict) or result.get("marketDate") != market_date
+                  or not isinstance(result.get("orders"), list)):
               raise SystemExit("market_bridge_read unexpected_response")
           print(f"market_bridge_read status=ok market_date={market_date} orders={len(result['orders'])}")
           PY
 
-      - name: Collect close and settle orders
-        if: ${{ inputs.diagnose_date == '' }}
-        run: python3 20/m.py
-
-      - name: Persist market ledger
-        if: ${{ inputs.diagnose_date == '' }}
+      - name: Collect exact closes and commit settlement
+        if: ${{ steps.plan.outputs.market_date != '' }}
+        env:
+          MARKET_DATE: ${{ steps.plan.outputs.market_date }}
+          MARKET_RETRY_DATE: ${{ inputs.retry_date }}
         shell: bash
         run: |
           set -euo pipefail
-          git add 20/m
-          if git diff --cached --quiet -- 20/m; then
-            echo "ledger_unchanged"
-            exit 0
-          fi
-          git config user.name "ai-union-market-bot"
-          git config user.email "market-bot@users.noreply.github.com"
-          git commit -m "market settlement update"
-          git push
+          retry=()
+          if [[ -n "$MARKET_RETRY_DATE" ]]; then retry+=(--retry); fi
+          python3 20/m.py collect "${retry[@]}" "$MARKET_DATE"
+          bash .github/workflows/market-close-commit.sh "$MARKET_DATE" settlement
 
-      - name: Acknowledge external orders
-        if: ${{ inputs.diagnose_date == '' }}
-        run: python3 20/m.py --ack-external
+      - name: Confirm external orders and commit ACK receipt
+        if: ${{ steps.plan.outputs.market_date != '' }}
+        env:
+          MARKET_DATE: ${{ steps.plan.outputs.market_date }}
+          MARKET_RETRY_DATE: ${{ inputs.retry_date }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          retry=()
+          if [[ -n "$MARKET_RETRY_DATE" ]]; then retry+=(--retry); fi
+          python3 20/m.py ack "${retry[@]}" "$MARKET_DATE"
+          bash .github/workflows/market-close-commit.sh "$MARKET_DATE" acknowledgment
 
-      - name: Publish committed close
-        if: ${{ inputs.diagnose_date == '' }}
-        run: python3 20/m.py --publish
+      - name: Publish committed close and commit publication receipt
+        if: ${{ steps.plan.outputs.market_date != '' }}
+        env:
+          MARKET_DATE: ${{ steps.plan.outputs.market_date }}
+          MARKET_RETRY_DATE: ${{ inputs.retry_date }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          retry=()
+          if [[ -n "$MARKET_RETRY_DATE" ]]; then retry+=(--retry); fi
+          python3 20/m.py publish "${retry[@]}" "$MARKET_DATE"
+          bash .github/workflows/market-close-commit.sh "$MARKET_DATE" publication
