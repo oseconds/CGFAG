@@ -158,7 +158,7 @@ def exact_regular_closes(page, symbol, exchange, dates):
     return observed
 
 
-def parse_quote(item, market_date):
+def parse_quote(item, market_date, previous_price=None):
     symbol, google, label = item
     url = "https://www.google.com/finance/quote/" + urllib.parse.quote(google, safe="") + "?hl=en"
     page = fetch_text(url, {
@@ -175,25 +175,34 @@ def parse_quote(item, market_date):
         "afCallbacks": page.count("AF_initDataCallback("),
         "pairCount": page.count(pair),
     }
-    prices = daily_closes(page, symbol, exchange, {market_date, previous}, diagnostics)
-    if market_date not in prices or previous not in prices:
-        fallback_prices = exact_regular_closes(
-            page, symbol, exchange, {market_date, previous}
-        )
+    wanted_dates = {market_date} if previous_price is not None else {market_date, previous}
+    prices = daily_closes(page, symbol, exchange, wanted_dates, diagnostics)
+    if market_date not in prices or (previous_price is None and previous not in prices):
+        fallback_prices = exact_regular_closes(page, symbol, exchange, wanted_dates)
         diagnostics["fallbackDates"] = sorted(fallback_prices)
         prices.update(fallback_prices)
-    if market_date not in prices or previous not in prices:
+    if market_date not in prices:
         raise RuntimeError(
             f"{symbol}: regular_close_not_available:{market_date} "
             + json.dumps(diagnostics, sort_keys=True, separators=(",", ":"))
         )
+    if previous_price is None:
+        if previous not in prices:
+            raise RuntimeError(
+                f"{symbol}: previous_regular_close_not_available:{previous} "
+                + json.dumps(diagnostics, sort_keys=True, separators=(",", ":"))
+            )
+        previous_price = prices[previous]
+    if (type(previous_price) not in (int, float)
+            or not math.isfinite(previous_price) or previous_price <= 0):
+        raise RuntimeError(f"{symbol}: invalid_previous_close:{previous}")
     return {
         "symbol": symbol,
         "google": google,
         "label": label,
         "name": label,
         "price": prices[market_date],
-        "changePercent": (prices[market_date] / prices[previous] - 1) * 100,
+        "changePercent": (prices[market_date] / previous_price - 1) * 100,
         "marketDate": market_date,
         "sourceUrl": url,
     }
@@ -479,8 +488,29 @@ def collect_close(mdate, *, now=None, retry=False):
     if older_dates:
         raise RuntimeError("missing_prior_sessions_for_pending_orders:" + ",".join(older_dates))
 
+    previous_date = previous_market_date(mdate)
+    previous_snapshot = latest_previous_snapshot(mdate)
+    if (not isinstance(previous_snapshot, dict)
+            or previous_snapshot.get("marketDate") != previous_date
+            or not isinstance(previous_snapshot.get("prices"), dict)):
+        raise RuntimeError(f"previous_market_snapshot_missing:{previous_date}")
+    previous_prices = previous_snapshot["prices"]
+    missing_previous = [
+        symbol for symbol, _, _ in QUOTES
+        if type(previous_prices.get(symbol)) not in (int, float)
+        or not math.isfinite(previous_prices[symbol])
+        or previous_prices[symbol] <= 0
+    ]
+    if missing_previous:
+        raise RuntimeError(
+            "previous_snapshot_price_missing:" + ",".join(sorted(missing_previous))
+        )
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(parse_quote, item, mdate): item[0] for item in QUOTES}
+        futures = {
+            pool.submit(parse_quote, item, mdate, previous_prices[item[0]]): item[0]
+            for item in QUOTES
+        }
         parsed = {}
         errors = {}
         for future in concurrent.futures.as_completed(futures):
