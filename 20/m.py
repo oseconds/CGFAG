@@ -50,7 +50,10 @@ def fetch_text(url, headers=None, timeout=25):
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return response.read().decode("utf-8", "replace")
 
-def daily_closes(page, symbol, exchange, dates):
+def daily_closes(page, symbol, exchange, dates, diagnostics=None):
+    if diagnostics is not None:
+        diagnostics.setdefault("dailyRows", 0)
+        diagnostics.setdefault("candidates", {})
     # The daily chart row has a [1] series header. Intraday rows carry start/end
     # time in that header; the headline quote can include extended sessions.
     expected_row = json.dumps([[symbol, exchange]], separators=(",", ":"))[:-1]
@@ -68,6 +71,8 @@ def daily_closes(page, symbol, exchange, dates):
             header, points, *_ = row[3][0]
             if header != [1]:
                 continue
+            if diagnostics is not None:
+                diagnostics["dailyRows"] += 1
         except (IndexError, TypeError, ValueError):
             continue
         for point in points:
@@ -81,6 +86,10 @@ def daily_closes(page, symbol, exchange, dates):
                 stamp_time = dt.datetime(year, month, day, hour, minute or 0, second or 0,
                                          tzinfo=dt.timezone(dt.timedelta(seconds=offsets[0])))
                 price = values[0]
+                if diagnostics is not None:
+                    diagnostics["candidates"].setdefault(date, []).append({
+                        "stamp": stamp_time.isoformat(), "price": price,
+                    })
                 if close is None or stamp_time != close or type(price) not in (int, float) or not math.isfinite(price) or price <= 0:
                     continue
             except (IndexError, TypeError, ValueError):
@@ -101,9 +110,13 @@ def parse_quote(item, market_date):
     })
     # Consecutive regular closes, not the graph's month-to-date percentage.
     previous = previous_market_date(market_date)
-    prices = daily_closes(page, symbol, google.split(":", 1)[1], {market_date, previous})
+    diagnostics = {}
+    prices = daily_closes(page, symbol, google.split(":", 1)[1], {market_date, previous}, diagnostics)
     if market_date not in prices or previous not in prices:
-        raise RuntimeError(f"{symbol}: regular_close_not_available:{market_date}")
+        raise RuntimeError(
+            f"{symbol}: regular_close_not_available:{market_date} "
+            + json.dumps(diagnostics, sort_keys=True, separators=(",", ":"))
+        )
     return {
         "symbol": symbol,
         "google": google,
