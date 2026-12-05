@@ -207,3 +207,12 @@ class QuoteTests(unittest.TestCase):
         self.assertEqual(quote["price"], 103)
         self.assertAlmostEqual(quote["changePercent"], 3)
 
+    def test_committed_previous_close_allows_latest_only_google_payload(self):
+        page = self.page().replace(
+            "[[2026,12,1,16,null,null,null,[-18000]],[100]],", ""
+        )
+        with patch.object(m, "fetch_text", return_value=page):
+            quote = m.parse_quote(m.QUOTES[0], "2026-12-02", previous_price=100)
+        self.assertEqual(quote["price"], 103)
+        self.assertAlmostEqual(quote["changePercent"], 3)
+
