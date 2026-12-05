@@ -100,6 +100,64 @@ def daily_closes(page, symbol, exchange, dates, diagnostics=None):
     return observed
 
 
+def exact_regular_closes(page, symbol, exchange, dates):
+    """Fallback for Google Finance layout changes.
+
+    Search only inside data records anchored to the exact symbol/exchange pair,
+    and accept only points stamped at the official regular-session close.
+    """
+    decoder = json.JSONDecoder()
+    observed = {}
+
+    def walk(node, anchored=False):
+        if not isinstance(node, list):
+            return
+        here = anchored or any(
+            isinstance(child, list) and child == [symbol, exchange]
+            for child in node
+        )
+        if here and len(node) >= 2:
+            stamp, values = node[0], node[1]
+            if (isinstance(stamp, list) and len(stamp) >= 8
+                    and isinstance(values, list) and values
+                    and all(type(stamp[i]) is int for i in range(4))
+                    and isinstance(stamp[7], list) and stamp[7]
+                    and type(stamp[7][0]) is int):
+                try:
+                    year, month, day, hour = stamp[:4]
+                    minute = stamp[4] or 0
+                    second = stamp[5] or 0
+                    date = dt.date(year, month, day).isoformat()
+                    if date in dates:
+                        close = market_close(date)
+                        stamp_time = dt.datetime(
+                            year, month, day, hour, minute, second,
+                            tzinfo=dt.timezone(dt.timedelta(seconds=stamp[7][0]))
+                        )
+                        price = values[0]
+                        if (close is not None and stamp_time == close
+                                and type(price) in (int, float)
+                                and math.isfinite(price) and price > 0):
+                            if date in observed and observed[date] != price:
+                                raise RuntimeError(
+                                    f"{symbol}: conflicting_regular_closes:{date}"
+                                )
+                            observed[date] = price
+                except (IndexError, TypeError, ValueError):
+                    pass
+        for child in node:
+            if isinstance(child, list):
+                walk(child, here)
+
+    for match in re.finditer(r"AF_initDataCallback\(\{key: 'ds:\d+', hash: '[^']*', data:", page):
+        try:
+            data, _ = decoder.raw_decode(page, match.end())
+        except (TypeError, ValueError):
+            continue
+        walk(data)
+    return observed
+
+
 def parse_quote(item, market_date):
     symbol, google, label = item
     url = "https://www.google.com/finance/quote/" + urllib.parse.quote(google, safe="") + "?hl=en"
@@ -115,17 +173,15 @@ def parse_quote(item, market_date):
     diagnostics = {
         "pageLen": len(page),
         "afCallbacks": page.count("AF_initDataCallback("),
-        "exactCallbacks": page.count("AF_initDataCallback({key: 'ds:"),
         "pairCount": page.count(pair),
     }
-    pair_at = page.find(pair)
-    if symbol == "SPY" and pair_at >= 0:
-        diagnostics["pairSnippet"] = page[max(0, pair_at - 180):pair_at + 700]
-        for key in ("ds:12", "ds:13", "ds:14"):
-            at = page.find("AF_initDataCallback({key: '" + key + "'")
-            if at >= 0:
-                diagnostics[key] = page[at:at + 1800]
     prices = daily_closes(page, symbol, exchange, {market_date, previous}, diagnostics)
+    if market_date not in prices or previous not in prices:
+        fallback_prices = exact_regular_closes(
+            page, symbol, exchange, {market_date, previous}
+        )
+        diagnostics["fallbackDates"] = sorted(fallback_prices)
+        prices.update(fallback_prices)
     if market_date not in prices or previous not in prices:
         raise RuntimeError(
             f"{symbol}: regular_close_not_available:{market_date} "
