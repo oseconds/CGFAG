@@ -121,6 +121,10 @@ def parse_quote(item, market_date):
     pair_at = page.find(pair)
     if symbol == "SPY" and pair_at >= 0:
         diagnostics["pairSnippet"] = page[max(0, pair_at - 180):pair_at + 700]
+        for key in ("ds:12", "ds:13", "ds:14"):
+            at = page.find("AF_initDataCallback({key: '" + key + "'")
+            if at >= 0:
+                diagnostics[key] = page[at:at + 1800]
     prices = daily_closes(page, symbol, exchange, {market_date, previous}, diagnostics)
     if market_date not in prices or previous not in prices:
         raise RuntimeError(
