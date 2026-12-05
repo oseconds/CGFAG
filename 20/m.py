@@ -110,8 +110,18 @@ def parse_quote(item, market_date):
     })
     # Consecutive regular closes, not the graph's month-to-date percentage.
     previous = previous_market_date(market_date)
-    diagnostics = {}
-    prices = daily_closes(page, symbol, google.split(":", 1)[1], {market_date, previous}, diagnostics)
+    exchange = google.split(":", 1)[1]
+    pair = json.dumps([symbol, exchange], separators=(",", ":"))
+    diagnostics = {
+        "pageLen": len(page),
+        "afCallbacks": page.count("AF_initDataCallback("),
+        "exactCallbacks": len(re.findall(r"AF_initDataCallback\\(\\{key: 'ds:\\d+', hash: '[^']*', data:", page)),
+        "pairCount": page.count(pair),
+    }
+    pair_at = page.find(pair)
+    if symbol == "SPY" and pair_at >= 0:
+        diagnostics["pairSnippet"] = page[max(0, pair_at - 180):pair_at + 700]
+    prices = daily_closes(page, symbol, exchange, {market_date, previous}, diagnostics)
     if market_date not in prices or previous not in prices:
         raise RuntimeError(
             f"{symbol}: regular_close_not_available:{market_date} "
