@@ -196,3 +196,14 @@ class QuoteTests(unittest.TestCase):
         with patch.object(m, "fetch_text", return_value=self.page(close_hour=15)):
             with self.assertRaisesRegex(RuntimeError, "regular_close_not_available"):
                 m.parse_quote(m.QUOTES[0], "2026-12-02")
+
+
+    def test_layout_fallback_keeps_exact_regular_close_requirement(self):
+        # Simulate a Google layout where the old daily [1] row marker is gone,
+        # while the symbol-specific payload still contains exact close points.
+        page = self.page().replace("[[[1],[", "[[[5,12],[")
+        with patch.object(m, "fetch_text", return_value=page):
+            quote = m.parse_quote(m.QUOTES[0], "2026-12-02")
+        self.assertEqual(quote["price"], 103)
+        self.assertAlmostEqual(quote["changePercent"], 3)
+
