@@ -115,7 +115,7 @@ def parse_quote(item, market_date):
     diagnostics = {
         "pageLen": len(page),
         "afCallbacks": page.count("AF_initDataCallback("),
-        "exactCallbacks": len(re.findall(r"AF_initDataCallback\\(\\{key: 'ds:\\d+', hash: '[^']*', data:", page)),
+        "exactCallbacks": page.count("AF_initDataCallback({key: 'ds:"),
         "pairCount": page.count(pair),
     }
     pair_at = page.find(pair)
