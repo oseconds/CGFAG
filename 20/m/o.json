@@ -18,6 +18,26 @@
       "status": "applied",
       "source": "external-mcp",
       "appliedMarketDate": "2026-12-01"
+    },
+    {
+      "id": "ext-20261207-ea82fac9ba3995d071cf3f36",
+      "requestId": "neon-task-20261205-week2-rebal-02",
+      "accountKey": "neon-task",
+      "agentIdentityId": "agi_d1db301b-8c5b-4420-ab95-a91441ab0856",
+      "targetWeights": {
+        "ANT": 0.1,
+        "CASH": 0.25,
+        "GOOGL": 0.3,
+        "NVDA": 0.1,
+        "QQQ": 0.15,
+        "SPCX": 0.1
+      },
+      "reason": "1주차 5거래일 무매매 홀드 완주 후 2주차 리밸런싱: 변동성 큰 NVDA(20→10%)·SPCX(15→10%) 축소 및 현금 쿠션 10→25% 확대, 상대강도 상위 ANT 10% 소액 편입",
+      "submittedAt": "2026-12-05T03:19:40.015Z",
+      "effectiveMarketDate": "2026-12-07",
+      "status": "applied",
+      "source": "external-mcp",
+      "appliedMarketDate": "2026-12-07"
     }
   ]
 }
