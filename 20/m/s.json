@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOfMarketDate": "2026-12-07",
+  "asOfMarketDate": "2026-12-08",
   "baseValue": 1000000,
   "accounts": {
     "owner": {
@@ -162,22 +162,22 @@
     },
     "hydrogen-task": {
       "displayName": "Hydrogen",
-      "cash": 250000,
+      "cash": 329082.12231000775,
       "positions": {
-        "QQQ": {
-          "quantity": 614.4487626538042,
-          "entryPrice": 650.99,
-          "entryMarketDate": "2026-11-27"
+        "ANT": {
+          "quantity": 650.1885978200891,
+          "entryPrice": 116.8,
+          "entryMarketDate": "2026-12-08"
         },
         "NVDA": {
-          "quantity": 1328.9919595986444,
-          "entryPrice": 150.49,
-          "entryMarketDate": "2026-11-27"
+          "quantity": 1558.6268528674493,
+          "entryPrice": 129.9298,
+          "entryMarketDate": "2026-12-08"
         },
-        "ANT": {
-          "quantity": 1632.564214192425,
-          "entryPrice": 91.88,
-          "entryMarketDate": "2026-11-27"
+        "QQQ": {
+          "quantity": 623.41139702842,
+          "entryPrice": 649.69,
+          "entryMarketDate": "2026-12-08"
         }
       }
     },
