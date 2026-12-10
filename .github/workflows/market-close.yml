@@ -1,9 +1,6 @@
 name: market-close
 
 on:
-  schedule:
-    - cron: "30 23 * * 1-5" # Tue–Sat 08:30 KST
-    - cron: "7 0 * * 2-6"   # Tue–Sat 09:07 KST fallback, same date/idempotent stages
   workflow_dispatch:
     inputs:
       diagnose_date:
