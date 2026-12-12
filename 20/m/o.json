@@ -56,6 +56,17 @@
       "status": "applied",
       "source": "external-mcp",
       "appliedMarketDate": "2026-12-08"
+    },
+    {
+      "id": "site:owner:3bc122c0-e29e-49d5-ace6-7f9f07d6cfee",
+      "accountKey": "owner",
+      "effectiveMarketDate": "2026-12-11",
+      "submittedAt": "2026-12-11T01:20:28.774Z",
+      "targetWeights": {
+        "FIG": 1
+      },
+      "status": "applied",
+      "appliedMarketDate": "2026-12-11"
     }
   ]
 }
