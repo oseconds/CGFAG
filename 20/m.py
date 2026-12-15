@@ -208,6 +208,76 @@ def parse_quote(item, market_date, previous_price=None):
     }
 
 
+def yahoo_regular_close(symbol, exchange, date):
+    # Use raw (not adjusted) daily bars, never headline or extended-hours quotes.
+    close = market_close(date)
+    if close is None:
+        return None
+    start = close.replace(hour=0, minute=0, second=0)
+    end = start + dt.timedelta(days=1)
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.parse.quote(symbol, safe="")
+    url += "?" + urllib.parse.urlencode({
+        "period1": int(start.timestamp()), "period2": int(end.timestamp()),
+        "interval": "1d", "includePrePost": "false",
+    })
+    venues = {"NASDAQ": {"NMS", "NGM", "NCM"}, "NYSE": {"NYQ"}, "NYSEARCA": {"PCX"}}
+    chart = json.loads(fetch_text(url, {
+        "Accept": "application/json", "User-Agent": "AIUnionMarketBot/2.2 (regular close)",
+    }, timeout=12))["chart"]
+    if chart["error"] is not None or len(chart["result"]) != 1:
+        return None
+    record = chart["result"][0]
+    meta = record["meta"]
+    if (meta.get("symbol") != symbol or meta.get("exchangeName") not in venues.get(exchange, set())
+            or meta.get("currency") != "USD" or meta.get("dataGranularity") != "1d"
+            or meta.get("exchangeTimezoneName") != "America/New_York"):
+        return None
+    stamps = record["timestamp"]
+    prices = record["indicators"]["quote"][0]["close"]
+    hint = meta.get("priceHint")
+    if len(stamps) != len(prices) or type(hint) is not int or not 0 <= hint <= 6:
+        return None
+    # A daily bar can be labeled by the open, or by the closing print.
+    # An open-labeled bar is only usable once this feed has reached the close.
+    open_stamp = int(close.replace(hour=9, minute=30, second=0).timestamp())
+    latest_trade = meta.get("regularMarketTime")
+    completed = type(latest_trade) is int and latest_trade >= close.timestamp()
+    candidates = []
+    for stamp, price in zip(stamps, prices):
+        if type(stamp) is not int:
+            continue
+        if not (0 <= stamp - close.timestamp() <= 5 or (completed and stamp == open_stamp)):
+            continue
+        if type(price) not in (int, float) or not math.isfinite(price) or price <= 0:
+            return None
+        candidates.append(round(price, hint))
+    if len(candidates) != 1 or candidates[0] <= 0:
+        return None
+    return candidates[0], url
+
+
+def parse_settlement_quote(item, market_date, previous_price):
+    """Use one daily-bar provider for the whole ledger snapshot."""
+    symbol, google, label = item
+    exchange = google.split(":", 1)[1]
+    try:
+        result = yahoo_regular_close(symbol, exchange, market_date)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
+        detail = f"http_{exc.code}" if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+        raise RuntimeError(f"{symbol}: regular_close_not_available:{market_date}:yahoo:{detail}") from exc
+    if result is None:
+        raise RuntimeError(f"{symbol}: regular_close_not_available:{market_date}:yahoo:unverified_daily_bar")
+    price, url = result
+    if (type(previous_price) not in (int, float)
+            or not math.isfinite(previous_price) or previous_price <= 0):
+        raise RuntimeError(f"{symbol}: invalid_previous_close")
+    return {
+        "symbol": symbol, "google": google, "label": label, "name": label,
+        "price": price, "changePercent": (price / previous_price - 1) * 100,
+        "marketDate": market_date, "sourceUrl": url,
+    }
+
+
 def site_headers(json_body=False):
     headers = {
         "Accept": "application/json",
@@ -508,7 +578,7 @@ def collect_close(mdate, *, now=None, retry=False):
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         futures = {
-            pool.submit(parse_quote, item, mdate, previous_prices[item[0]]): item[0]
+            pool.submit(parse_settlement_quote, item, mdate, previous_prices[item[0]]): item[0]
             for item in QUOTES
         }
         parsed = {}
