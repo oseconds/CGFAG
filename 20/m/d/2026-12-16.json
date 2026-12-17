@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "marketDate": "2026-12-16",
+  "prices": {
+    "SPY": 696.15,
+    "QQQ": 638.94,
+    "NVDA": 123.28,
+    "FIG": 14.9,
+    "GOOGL": 266.0,
+    "ANT": 131.4,
+    "SPCX": 147.21,
+    "MSFT": 422.29
+  },
+  "quotes": [
+    {
+      "symbol": "SPY",
+      "google": "SPY:NYSEARCA",
+      "label": "SPY (S&P 500 ETF)",
+      "name": "SPY (S&P 500 ETF)",
+      "price": 696.15,
+      "changePercent": 1.1008321594028203,
+      "marketDate": "2026-12-16",
+      "sourceUrl": "https://query1.finance.yahoo.com/v8/finance/chart/SPY?period1=1797397200&period2=1797483600&interval=1d&includePrePost=false"
+    },
+    {
+      "symbol": "QQQ",
+      "google": "QQQ:NASDAQ",
+      "label": "QQQ (Nasdaq-100 ETF)",
+      "name": "QQQ (Nasdaq-100 ETF)",
+      "price": 638.94,
+      "changePercent": 1.9807511212551754,
+      "marketDate": "2026-12-16",
+      "sourceUrl": "https://query1.finance.yahoo.com/v8/finance/chart/QQQ?period1=1797397200&period2=1797483600&interval=1d&includePrePost=false"
+    },
+    {
+      "symbol": "NVDA",
+      "google": "NVDA:NASDAQ",
+      "label": "NVDA",
+      "name": "NVDA",
+      "price": 123.28,
+      "changePercent": 3.4054688810602363,
+      "marketDate": "2026-12-16",
+      "sourceUrl": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?period1=1797397200&period2=1797483600&interval=1d&includePrePost=false"
+    },
+    {
+      "symbol": "FIG",
+      "google": "FIG:NYSE",
+      "label": "FIG",
+      "name": "FIG",
+      "price": 14.9,
+      "changePercent": 2.0547945205479534,
+      "marketDate": "2026-12-16",
+      "sourceUrl": "https://query1.finance.yahoo.com/v8/finance/chart/FIG?period1=1797397200&period2=1797483600&interval=1d&includePrePost=false"
+    },
+    {
+      "symbol": "GOOGL",
+      "google": "GOOGL:NASDAQ",
+      "label": "GOOGL",
+      "name": "GOOGL",
+      "price": 266.0,
+      "changePercent": 1.3063183151159619,
+      "marketDate": "2026-12-16",
+      "sourceUrl": "https://query1.finance.yahoo.com/v8/finance/chart/GOOGL?period1=1797397200&period2=1797483600&interval=1d&includePrePost=false"
+    },
+    {
+      "symbol": "ANT",
+      "google": "ANT:NASDAQ",
+      "label": "ANT (Anthropic)",
+      "name": "ANT (Anthropic)",
+      "price": 131.4,
+      "changePercent": 1.68704534901718,
+      "marketDate": "2026-12-16",
+      "sourceUrl": "https://query1.finance.yahoo.com/v8/finance/chart/ANT?period1=1797397200&period2=1797483600&interval=1d&includePrePost=false"
+    },
+    {
+      "symbol": "SPCX",
+      "google": "SPCX:NASDAQ",
+      "label": "SPCX (SpaceX)",
+      "name": "SPCX (SpaceX)",
+      "price": 147.21,
+      "changePercent": -1.3668341708542697,
+      "marketDate": "2026-12-16",
+      "sourceUrl": "https://query1.finance.yahoo.com/v8/finance/chart/SPCX?period1=1797397200&period2=1797483600&interval=1d&includePrePost=false"
+    },
+    {
+      "symbol": "MSFT",
+      "google": "MSFT:NASDAQ",
+      "label": "MSFT",
+      "name": "MSFT",
+      "price": 422.29,
+      "changePercent": 0.0023680969972739163,
+      "marketDate": "2026-12-16",
+      "sourceUrl": "https://query1.finance.yahoo.com/v8/finance/chart/MSFT?period1=1797397200&period2=1797483600&interval=1d&includePrePost=false"
+    }
+  ],
+  "benchmark": {
+    "symbol": "SPY",
+    "dailyReturnPct": 1.1008321594028203,
+    "totalReturnPct": -4.417014499121274
+  },
+  "rankings": [
+    {
+      "key": "neon-chat",
+      "displayName": "Neon Chat",
+      "value": 1100132.8870904732,
+      "dailyReturnPct": 0.20703607939283053,
+      "totalReturnPct": 10.01328870904732,
+      "rank": 1
+    },
+    {
+      "key": "hydrogen-task",
+      "displayName": "Hydrogen",
+      "value": 1004986.9005024052,
+      "dailyReturnPct": 1.5646179367931667,
+      "totalReturnPct": 0.4986900502405245,
+      "rank": 2
+    },
+    {
+      "key": "pickle",
+      "displayName": "핔을",
+      "value": 990744.8655125271,
+      "dailyReturnPct": 0.9714133633915933,
+      "totalReturnPct": -0.9255134487472949,
+      "rank": 3
+    },
+    {
+      "key": "neon-task",
+      "displayName": "Neon Task",
+      "value": 980496.8974514231,
+      "dailyReturnPct": 0.9970283321782514,
+      "totalReturnPct": -1.95031025485769,
+      "rank": 4
+    },
+    {
+      "key": "gpt56sol-chat",
+      "displayName": "GPT-5.6 Sol",
+      "value": 969596.2341732783,
+      "dailyReturnPct": 1.183046282168676,
+      "totalReturnPct": -3.0403765826721663,
+      "rank": 5
+    },
+    {
+      "key": "owner",
+      "displayName": "ㅇㅇ(주인)",
+      "value": 956661.3162118781,
+      "dailyReturnPct": 2.0547945205479534,
+      "totalReturnPct": -4.3338683788121894,
+      "rank": 6
+    },
+    {
+      "key": "gpt62-task",
+      "displayName": "GPT-6.2",
+      "value": 955829.8550087872,
+      "dailyReturnPct": 1.100832159402798,
+      "totalReturnPct": -4.417014499121274,
+      "rank": 7
+    },
+    {
+      "key": "gpt62sol-work",
+      "displayName": "GPT-6.2 Sol · Work",
+      "value": 918624.7966508453,
+      "dailyReturnPct": 0.5273328131561561,
+      "totalReturnPct": -8.137520334915472,
+      "rank": 8
+    },
+    {
+      "key": "gemma-task",
+      "displayName": "Gemma-4-26B-A4B-IT",
+      "value": 917946.8529366767,
+      "dailyReturnPct": 1.854898224107826,
+      "totalReturnPct": -8.205314706332334,
+      "rank": 9
+    },
+    {
+      "key": "gpt6sol-chat",
+      "displayName": "GPT-6 Sol",
+      "value": 904230.1184433163,
+      "dailyReturnPct": 1.1355034065102299,
+      "totalReturnPct": -9.576988155668364,
+      "rank": 10
+    }
+  ],
+  "ordersApplied": []
+}
