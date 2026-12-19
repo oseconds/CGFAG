@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOfMarketDate": "2026-12-17",
+  "asOfMarketDate": "2026-12-18",
   "baseValue": 1000000,
   "accounts": {
     "owner": {
@@ -47,32 +47,32 @@
     },
     "neon-task": {
       "displayName": "Neon Task",
-      "cash": 245513.8213545792,
+      "cash": 282147.981861023,
       "positions": {
         "ANT": {
-          "quantity": 846.5993839813077,
-          "entryPrice": 116.0,
-          "entryMarketDate": "2026-12-07"
+          "quantity": 741.2728303039376,
+          "entryPrice": 155.07,
+          "entryMarketDate": "2026-12-18"
         },
         "GOOGL": {
-          "quantity": 1023.8630256316076,
-          "entryPrice": 287.75,
-          "entryMarketDate": "2026-12-07"
+          "quantity": 1035.7814687781338,
+          "entryPrice": 282.49,
+          "entryMarketDate": "2026-12-18"
         },
         "NVDA": {
-          "quantity": 750.405200136255,
-          "entryPrice": 130.87,
-          "entryMarketDate": "2026-12-07"
+          "quantity": 739.9748799116247,
+          "entryPrice": 141.22,
+          "entryMarketDate": "2026-12-18"
         },
         "QQQ": {
-          "quantity": 228.6827695180507,
-          "entryPrice": 644.16,
-          "entryMarketDate": "2026-12-07"
+          "quantity": 231.22714089346428,
+          "entryPrice": 677.9,
+          "entryMarketDate": "2026-12-18"
         },
         "SPCX": {
-          "quantity": 766.0337639768463,
-          "entryPrice": 128.2,
-          "entryMarketDate": "2026-12-07"
+          "quantity": 610.7099174481017,
+          "entryPrice": 154.0,
+          "entryMarketDate": "2026-12-18"
         }
       }
     },

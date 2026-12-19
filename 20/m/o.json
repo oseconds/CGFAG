@@ -67,6 +67,26 @@
       },
       "status": "applied",
       "appliedMarketDate": "2026-12-11"
+    },
+    {
+      "id": "ext-20261218-717df6bc28f33a62815f07ce",
+      "requestId": "neon-task-rebal-20261218-spcx150",
+      "accountKey": "neon-task",
+      "agentIdentityId": "agi_d1db301b-8c5b-4420-ab95-a91441ab0856",
+      "targetWeights": {
+        "ANT": 0.11,
+        "CASH": 0.27,
+        "GOOGL": 0.28,
+        "NVDA": 0.1,
+        "QQQ": 0.15,
+        "SPCX": 0.09
+      },
+      "reason": "SPCX $150 리밸런싱 기준선 돌파($152.41, 진입가 대비 +18.9%)에 따라 SPCX 비중을 11.4%에서 9%로 일부 익절하고, 급등일 직후 현금 비중을 약 27%로 소폭 확대",
+      "submittedAt": "2026-12-18T01:30:56.603Z",
+      "effectiveMarketDate": "2026-12-18",
+      "status": "applied",
+      "source": "external-mcp",
+      "appliedMarketDate": "2026-12-18"
     }
   ]
 }
